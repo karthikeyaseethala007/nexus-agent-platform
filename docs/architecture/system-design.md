@@ -1,19 +1,43 @@
 # System Design & Technical Specifications — Nexus Agent Platform
 
-## 1. Component Responsibility Matrix
+## 1. Component Responsibility Matrix & Day-1 Resource Allocation
 
-| Component | Primary Responsibilities | Runtime / Tech Stack | Resource Allocation (Target) | Security & Isolation Boundary |
-| :--- | :--- | :--- | :--- | :--- |
-| **Ingress Proxy (Caddy / Cloudflare)** | TLS termination, domain routing, DDoS protection, rate limiting. | Caddy v2 / cloudflared binary | 0.1 OCPU, 50 MB RAM | Public-facing perimeter. Drops invalid TLS and unapproved ports. |
-| **Orchestration Spine (n8n)** | Webhook intake, workflow graphs, deterministic routing, timer jobs. | Node.js (n8n Community Edition) | 0.8 OCPU, 1.5 GB RAM | Internal Docker network. Webhooks authenticated via secret tokens. |
-| **AI Model Manager** | Multi-provider abstraction, capability routing, fallback cascade, token/cost ledger. | Python (FastAPI / Pydantic) | 0.3 OCPU, 512 MB RAM | Internal network. Stores API keys in encrypted storage/env. |
-| **Agent Registry** | Agent catalog, role templates, system prompt assembly, tool permission validation. | Embedded Python module / PostgreSQL | 0.1 OCPU, 256 MB RAM | Read-only access to templates; audited modifications. |
-| **Memory Service** | Short-term conversation buffer, semantic vector search, long-term profile storage. | Python client + PostgreSQL `pgvector` | 0.2 OCPU, 256 MB RAM | Tenant/User scoped queries. Parameterized SQL only. |
-| **MCP Integration Layer** | Tool registration, JSON-RPC communication, containerized tool sandboxing. | Python MCP SDK / Docker isolation | 0.3 OCPU, 512 MB RAM | Zero network access for tools unless explicitly whitelisted. |
-| **Primary Database (PostgreSQL + pgvector)** | Relational storage for n8n metadata, platform state, logs, and vector embeddings. | PostgreSQL 16-alpine with `pgvector` | 0.5 OCPU, 2.5 GB RAM | Non-root container user; no external port exposure. |
-| **Recovery & Debug Engine** | Error capture, diagnostic root cause analysis, isolated candidate test harness. | Event worker + sandboxed runner | 0.2 OCPU, 512 MB RAM | Read-only access to logs. Zero write access to production. |
-| **Operator Dashboard** | Operational observability, cost metrics, agent catalog viewer, approval portal. | React / Vite SPA + FastAPI backend | 0.1 OCPU, 256 MB RAM | Protected by session authentication (JWT + 2FA). |
-| **Host OS & Buffers** | Kernel, Docker engine, page cache, file system buffers. | Ubuntu Server 24.04 LTS (ARM64) | Headroom: ~0.4 OCPU, ~5 GB RAM | Host firewall (UFW/iptables), SSH key auth only. |
+The Nexus Agent Platform is engineered for an **Ubuntu Server 24.04 LTS (ARM64)** environment running on an **Oracle Cloud Always Free Ampere A1 instance (2 OCPU, up to 12 GB RAM, 50 GB NVMe)**.
+
+To ensure stability under this constrained physical footprint:
+- We distinguish **Guaranteed Baseline CPU Capacity** (steady-state baseline reservation across the 2.0 physical OCPUs) from **Container CPU Burst Limits** (cgroups ceilings that allow short burst processing during spikes).
+- We maintain a **minimal Day-1 architecture**, deferring heavy background services until justified by operational requirements.
+- We allocate a conservative **3.9 GB to 5.4 GB of unallocated RAM headroom** for OS page cache, database query buffers, and workload bursts.
+
+### 1.1 Resource Allocation Table
+
+| Component | Status | Baseline OCPU (Guaranteed) | Burst OCPU Limit (cgroups) | Baseline RAM (Reserved) | RAM Limit (cgroups) | Isolation & Security Boundary |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Ingress Proxy (Caddy / Cloudflare)** | **Day-1 Core** | 0.05 | 0.25 | 32 MB | 128 MB | Public perimeter; drops unapproved ports and invalid TLS. |
+| **Orchestration Spine (n8n CE)** | **Day-1 Core** | 0.40 | 1.00 | 768 MB | 1,536 MB | Internal Docker network; webhooks authenticated via secret tokens. |
+| **Primary Database (PostgreSQL 16 + pgvector)** | **Day-1 Core** | 0.35 | 1.00 | 1,024 MB | 2,560 MB | Internal network only; no host port publication; unprivileged user. |
+| **Nexus Core Service (Model Manager + Memory Adapter)** | **Day-1 Core** | 0.20 | 0.50 | 256 MB | 512 MB | Internal network; communicates with providers via outbound HTTPS. |
+| **MCP Tool Runner Sandbox** | **Day-1 Core** | 0.15 | 0.50 | 128 MB | 512 MB | Unprivileged container; read-only rootfs; zero network unless whitelisted. |
+| **Host OS, Kernel & Docker Engine** | **Host Base** | 0.25 | 0.50 | 1,500 MB | 2,048 MB | Host firewall (UFW), SSH key authentication, non-root daemons. |
+| **Unallocated Headroom / Idle Buffer** | **Buffer** | **0.60** | — | **~4,000 MB - 5,400 MB** | — | Preserved for OS disk cache, file I/O buffers, and spike absorption. |
+| **PHYSICAL TOTAL** | — | **2.00 OCPU** | *(Oversubscribed burst)* | **~3.7 GB (Base Active)** | **~7.3 GB (Max Caps)** | **12.0 GB Physical Limit (+ 4 GB NVMe Swap)** |
+
+### 1.2 Day-1 Minimal Stack vs. Deferred Scale Services
+
+To prevent premature complexity and avoid resource exhaustion on the 2 OCPU / 12 GB RAM server:
+
+1. **Active Day-1 Core Services (Phase 2 Baseline):**
+   - **Caddy v2** (or Cloudflare Tunnel): Edge TLS termination and reverse proxying.
+   - **n8n Community Edition**: Primary workflow graph execution, scheduling, and webhook intake.
+   - **PostgreSQL 16 with `pgvector`**: Unified relational and vector persistence.
+   - **Nexus Core Adapter (FastAPI)**: Model Manager routing logic, fallback cascade, and memory query adapter.
+   - *Total Day-1 steady-state footprint:* **~3.7 GB RAM active, ~0.8 OCPU base utilization**.
+
+2. **Deferred Services (To be introduced only when justified):**
+   - **Redis (Cache & Message Queue):** *Deferred.* In Day-1, n8n and PostgreSQL handle all scheduling and persistence. Redis will be introduced only if concurrent webhook volume creates database connection bottlenecks.
+   - **Local Ollama Inference:** *Deferred / Experimental.* Local LLM inference on 2 OCPU ARM64 without discrete GPU creates extreme CPU saturation and memory contention. Cloud-hosted AI APIs are used exclusively for initial operations.
+   - **Standalone Web Dashboard UI:** *Deferred to Phase 7.* Platform operators will manage workflows and inspect execution logs directly through n8n's native web interface and database views during initial phases.
+   - **Voice & PSTN Telephony Gateway:** *Deferred to Phase 4.* Text communication channels (Telegram, WhatsApp) will be deployed and validated first before integrating telephony providers (Twilio/Exotel) and audio streaming.
 
 ---
 
@@ -22,105 +46,104 @@
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as User (Telegram / WhatsApp / Voice)
+    actor User as User (Telegram / WhatsApp)
     participant Edge as Edge Ingress (Caddy / Cloudflare)
     participant n8n as n8n Orchestrator
-    participant Reg as Agent Registry
+    participant Reg as Agent Registry (Config/DB)
     participant Mem as Memory Service (pgvector)
     participant MM as AI Model Manager
-    participant MCP as MCP Tool Runner
-    participant Provider as External AI Provider
+    participant MCP as MCP Tool Runner (Sandbox)
+    participant Provider as External AI Provider API
 
     User->>Edge: Inbound Message / Webhook Event
-    Edge->>Edge: Verify Signature (HMAC) & Rate Limit
-    Edge->>n8n: Forward Validated Payload to Workflow Webhook
-    n8n->>Reg: Resolve Active Agent Persona & Permissions
-    Reg-->>n8n: Agent Spec (Prompt, Allowed Tools, Model Constraints)
-    n8n->>Mem: Query Session History & Semantic Context
-    Mem-->>n8n: Context Chunks + Conversation History
-    n8n->>MM: Request Inference (Task Type, Prompt, Tool Schemas)
-    MM->>MM: Select Optimal Provider & Check Quota
-    MM->>Provider: Send LLM Request
-    alt Primary Provider Timeout or 5xx Error
-        MM->>Provider: Invoke Secondary Fallback Model
+    Edge->>Edge: Verify Signature (HMAC) & Enforce Rate Limits
+    Edge->>n8n: Forward Validated Payload to Webhook
+    n8n->>Reg: Resolve Active Agent Persona & Constraints
+    Reg-->>n8n: Agent Configuration (Prompt, Allowed Tools, Model Alias)
+    n8n->>Mem: Query Session History & Context Vectors
+    Mem-->>n8n: Filtered Context Records + Session Memory
+    n8n->>MM: Request Inference (Task Type, Prompt, Tool Specs)
+    MM->>MM: Resolve Logical Model Alias & Verify Quota
+    MM->>Provider: Send API Request (HTTPS Outbound)
+    alt Primary Provider Timeout or 429/5xx Error
+        MM->>Provider: Cascade to Secondary Fallback Model
     end
-    Provider-->>MM: Model Response (Tool Call Requested)
-    MM-->>n8n: Return Tool Call Request
-    n8n->>MCP: Validate & Execute Approved Tool
-    MCP->>MCP: Execute in Sandboxed Container
-    MCP-->>n8n: Tool Output Result
+    Provider-->>MM: Inference Response (Tool Invocation Requested)
+    MM-->>n8n: Return Tool Invocation Schema
+    n8n->>MCP: Validate Whitelist & Dispatch Execution
+    MCP->>MCP: Run in Ephemeral Sandboxed Container
+    MCP-->>n8n: Structured Execution Result
     n8n->>MM: Send Tool Output for Final Synthesis
     MM->>Provider: Generate Final User Response
-    Provider-->>MM: Synthesized Response
-    MM-->>n8n: Return Text / Audio Payload
-    n8n->>Mem: Asynchronously Persist Interaction & Vector Embeddings
+    Provider-->>MM: Synthesized Text Payload
+    MM-->>n8n: Return Response Payload
+    n8n->>Mem: Persist Interaction & Vector Embeddings
     n8n->>Edge: Send Response Payload
     Edge->>User: Deliver Message to User Channel
 ```
 
 ---
 
-## 3. AI Model Manager Detailed Design
+## 3. AI Model Manager: Logical Alias Architecture & Routing
 
-The AI Model Manager acts as a resilient proxy between n8n workflows and downstream model providers.
+To avoid fragile hardcoding of static model snapshot names, the AI Model Manager implements a **Logical Capability Alias Architecture**.
 
 ```mermaid
 graph TD
-    REQ["Inference Request\n(Task Type, Content, Context, Tools)"]
-    ROUTER{"Task Router"}
+    REQ["Inference Request\n(Target Alias, Task Type, Prompt, Tools)"]
+    ALIAS{"Logical Alias Resolver"}
     
-    subgraph RoutingLogic ["Dynamic Routing Logic"]
-        REASON["Complex Reasoning / Code\n-> Anthropic Claude / GPT-4o"]
-        FAST["Quick Chat / Triage\n-> Gemini 1.5 Flash / GPT-4o-mini"]
-        OPEN["Open-Source / Uncensored\n-> OpenRouter (Llama 3.3)"]
-        LOCAL["Offline / Private\n-> Local Ollama (Optional)"]
+    subgraph LogicalAliases ["Configurable Logical Tiers"]
+        REASON["tier_reasoning\n(Complex Logic, Architecture, Code)"]
+        FAST["tier_fast_chat\n(Conversational, Classification, Triage)"]
+        OPEN["tier_open_weights\n(Uncensored, Open Models)"]
+        EMBED["tier_embedding\n(Semantic Vector Embeddings)"]
     end
     
-    subgraph Guardrails ["Manager Guardrails"]
-        QUOTA["Token & Cost Ledger"]
-        CIRCUIT["Circuit Breaker & Fallback Cascade"]
-        SAN["Schema Sanitizer & Tool Adapter"]
+    subgraph ProviderAdapters ["Dynamic Provider Adapters"]
+        OAI["OpenAI Client\n(e.g., gpt-4o family)"]
+        ANT["Anthropic Client\n(e.g., claude-3-5 family)"]
+        GEM["Google Gemini Client\n(e.g., gemini-1.5 family)"]
+        OR["OpenRouter Client\n(e.g., llama-3.3 family)"]
     end
 
-    REQ --> ROUTER
-    ROUTER --> REASON
-    ROUTER --> FAST
-    ROUTER --> OPEN
-    ROUTER --> LOCAL
+    REQ --> ALIAS
+    ALIAS --> REASON
+    ALIAS --> FAST
+    ALIAS --> OPEN
+    ALIAS --> EMBED
 
-    REASON --> GUARD
-    FAST --> GUARD
-    OPEN --> GUARD
-    LOCAL --> GUARD
+    REASON --> CASCADE["Fallback Cascade Engine\n(Primary -> Secondary -> Tertiary)"]
+    FAST --> CASCADE
+    OPEN --> CASCADE
+    EMBED --> CASCADE
 
-    subgraph GUARD ["Execution & Fallback"]
-        QUOTA --> CIRCUIT --> SAN
-    end
-
-    SAN --> EXT["Provider API Dispatch"]
+    CASCADE --> OAI
+    CASCADE --> ANT
+    CASCADE --> GEM
+    CASCADE --> OR
 ```
 
-### 3.1 Supported Providers & Capability Matrix
+### 3.1 Logical Alias Mapping (Configurable via Environment & Database)
 
-| Provider | Target Models | Strengths | Constraints & Caveats |
-| :--- | :--- | :--- | :--- |
-| **OpenAI** | `gpt-4o`, `gpt-4o-mini` | High tool-calling precision, structured JSON schema output. | Strict rate limits on lower tiers; cost scales rapidly. |
-| **Anthropic** | `claude-3-5-sonnet-20241022`, `claude-3-5-haiku` | Premier reasoning, code generation, large context processing. | Strict rate limiting; token pre-fill overhead. |
-| **Google Gemini** | `gemini-1.5-pro`, `gemini-1.5-flash` | Massive context window (up to 2M tokens), rapid multimodal processing, economical. | Different tool-calling schema formatting; output temperature sensitivity. |
-| **OpenRouter** | `meta-llama/llama-3.3-70b-instruct`, DeepSeek models | Access to open weights, unified billing, model diversity. | Variable response latencies across underlying hosts. |
-| **Ollama (Optional)** | `llama3.2:3b`, `qwen2.5-coder:3b` | 100% private, self-hosted on ARM64. | High CPU/RAM consumption; restricted to small quantized models. |
+| Logical Alias | Primary Target (Configurable) | Fallback Target 1 | Fallback Target 2 | Target Capabilities |
+| :--- | :--- | :--- | :--- | :--- |
+| `tier_reasoning` | `anthropic:claude-3-5-sonnet` | `openai:gpt-4o` | `gemini:gemini-1.5-pro` | Deep reasoning, system architecture, structured tool calling. |
+| `tier_fast_chat` | `openai:gpt-4o-mini` | `gemini:gemini-1.5-flash` | `openrouter:meta-llama-3.3-70b` | High-throughput dialogue, classification, summarization. |
+| `tier_open_weights` | `openrouter:meta-llama-3.3-70b` | `openrouter:deepseek-chat` | Configurable | Open-weights execution, unconstrained task processing. |
+| `tier_embedding` | `gemini:text-embedding-004` | `openai:text-embedding-3-small` | Configurable | Vector embedding generation (768 or 1536 dimensions). |
+
+*Note: Specific model IDs in this table are illustrative examples. During Phase 3 implementation, actual model availability, API versions, and pricing tiers will be dynamically verified against provider endpoints upon service startup.*
 
 ### 3.2 Dynamic Fallback Cascade
 When an inference call fails (HTTP 429 Rate Limit, HTTP 5xx Server Error, or network timeout):
-1. **Retry with Exponential Backoff:** Up to 2 retries with randomized jitter (250ms, 750ms).
-2. **Fallback Model Switching:** If the primary provider remains unresponsive, the request automatically falls back to an equivalent model from an alternative provider:
-   - Primary `claude-3-5-sonnet` $\to$ Fallback `gpt-4o` $\to$ Tertiary `gemini-1.5-pro`.
-   - Primary `gpt-4o-mini` $\to$ Fallback `gemini-1.5-flash` $\to$ Tertiary `llama-3.3-70b` (via OpenRouter).
-3. **Graceful Degradation:** If all LLM providers fail, the system returns a localized error response to the user and logs a diagnostic incident to the Recovery Engine.
+1. **Retry with Exponential Backoff:** Up to 2 retries with randomized jitter (e.g. 250ms, 750ms).
+2. **Provider Cascade:** If the primary provider remains unresponsive, the request automatically falls back to the configured secondary provider.
+3. **Graceful Degradation:** If all configured providers fail, the system returns a safe, localized error message to the user and logs a diagnostic incident to the Recovery Engine.
 
 ### 3.3 Token & Cost Accounting Engine
 Every request and response cycle calculates:
-- Exact input tokens, output tokens, and cached tokens.
+- Exact input tokens, output tokens, and cached tokens reported by the provider.
 - Estimated financial cost in USD using provider-specific pricing tables stored in PostgreSQL.
 - Rolling daily and monthly quota enforcement per user and per agent.
 
@@ -144,9 +167,7 @@ category: security
 description: Audits code changes, dockerfiles, and configurations for vulnerabilities.
 
 model_requirements:
-  tier: reasoning
-  preferred_model: claude-3-5-sonnet-20241022
-  fallback_model: gpt-4o
+  tier: tier_reasoning
   temperature: 0.1
   max_tokens: 4096
 
@@ -171,7 +192,7 @@ system_prompt: |
 
 ### 4.3 Controlled Delegation Protocol
 To prevent infinite agent-to-agent loops:
-1. **Hop Count Header:** Every sub-agent call includes an incremented `delegation_depth` counter. If `delegation_depth > MAX_DELEGATION_DEPTH` (default: 3), the request terminates with a depth exceeded exception.
+1. **Hop Count Header:** Every sub-agent call includes an incremented `delegation_depth` counter. If `delegation_depth > MAX_DELEGATION_DEPTH` (default: 3), execution terminates immediately with a depth exceeded exception.
 2. **Context Pruning:** When Agent A delegates to Agent B, only the synthesized summary and necessary artifacts are passed, rather than dumping the entire conversational history.
 
 ---
@@ -210,7 +231,7 @@ graph LR
 
 ---
 
-## 6. Database Architecture Proposal
+## 6. Database Architecture & Vector Memory
 
 PostgreSQL 16 with `pgvector` serves as the central data backbone.
 
@@ -234,7 +255,7 @@ erDiagram
 3. **`semantic_memories` & `knowledge_documents`**
    - Long-term memory store using `pgvector`.
    - Includes `embedding vector(768)` (matching Gemini `text-embedding-004`).
-   - Indexed via `HNSW` (Hierarchical Navigable Small World) for ultra-fast approximate nearest neighbor lookups with minimal CPU usage.
+   - Indexed via `HNSW` (Hierarchical Navigable Small World) for efficient approximate nearest neighbor retrieval under constrained memory.
 4. **`recovery_approvals`**
    - Audit log for automated self-healing proposals: `approval_id`, `incident_id`, `proposed_diff`, `test_results`, `status` (`pending`, `approved`, `rejected`), `reviewed_by`, `reviewed_at`.
 
@@ -277,7 +298,7 @@ LAYER 4       │ Persistent Storage
     - Bound to internal Docker network (no host port publication)
     - Encryption at rest for credentials and secrets using pgcrypto / env keys
 ══════════════╪══════════════════════════════════════════════════════════
-LAYER 5       │ Human-in-the-Loop Gatekeeper
+LAYER 5       │ Human-in-the-Loop Gatekeeper (Design Specification for Phase 6)
               ▼
     Production Modification Firewall
     - Debugging agents produce pull-request diffs only
@@ -286,60 +307,78 @@ LAYER 5       │ Human-in-the-Loop Gatekeeper
 
 ---
 
-## 8. Initial Server Resource Budget Proposal
+## 8. Cryptographically Verified Human Approval & Recovery Architecture (Phase 6 Design Specification)
 
-**Target Platform:** Oracle Cloud Always Free Ampere A1 (2 OCPU, 12 GB RAM, 50 GB NVMe Storage).
+> [!IMPORTANT]
+> The automated debugging and recovery engine described below is an **architectural design specification scheduled for implementation in Phase 6**. It is **not** currently implemented or operational.
 
-| Container / Process | Max OCPU | RAM Reservation | RAM Limit | Disk Footprint |
-| :--- | :--- | :--- | :--- | :--- |
-| **Caddy Ingress** | 0.1 | 32 MB | 64 MB | 100 MB |
-| **n8n Community Edition** | 0.8 | 768 MB | 1,536 MB | 5 GB (logs/executions) |
-| **PostgreSQL 16 + pgvector** | 0.5 | 1,024 MB | 2,560 MB | 20 GB (data + WAL) |
-| **Redis (Optional Queue)** | 0.1 | 64 MB | 256 MB | 500 MB |
-| **Nexus Services (FastAPI)** | 0.3 | 256 MB | 512 MB | 1 GB |
-| **MCP Runner Sandbox** | 0.3 | 128 MB | 512 MB | 2 GB |
-| **Host OS, Docker, Buffers** | 0.4 | 2,048 MB | 4,000 MB | 10 GB |
-| **Headroom for Bursts** | 0.5 | — | ~2,500 MB | ~10 GB |
-| **TOTALS** | **2.0 OCPU** | **~4.3 GB** | **~12.0 GB** | **~50 GB** |
+```mermaid
+sequenceDiagram
+    autonumber
+    participant n8n as n8n Workflow Engine
+    participant Diag as Diagnostic Agent (Read-Only)
+    participant Sand as Synthetic Test Sandbox
+    participant Gate as Approval Dispatcher
+    actor Op as Human Operator (Admin)
+    participant Deploy as Deployment Dispatcher (Privileged)
 
-**Memory Protection Measures:**
-- Docker Compose resource constraints (`deploy.resources.limits.memory`) configured on all services.
-- A 4 GB swapfile configured on Ubuntu host to prevent sudden Out-Of-Memory (OOM) killer terminations during brief processing spikes.
-- PostgreSQL `shared_buffers` pinned to `1024MB` and `work_mem` pinned to `16MB` to avoid memory bloat.
+    n8n->>Diag: Workflow Execution Failure Hook (Stack Trace, Error Payload)
+    Diag->>Diag: Analyze Error Context & Draft Candidate Patch
+    Diag->>Sand: Execute Candidate Patch against Mocked Inputs
+    Sand-->>Diag: Verification Tests Pass
+    Diag->>Gate: Submit Patch & Test Proof for Review
+    Gate->>Gate: Generate Ephemeral Approval Token (HMAC/Ed25519, TTL 2h)
+    Gate->>Op: Dispatch Review Notification (Diff + Secure Approval Link)
+    Op->>Gate: Authenticate (MFA) & Submit Cryptographic Sign-Off
+    Gate->>Gate: Verify Signature, Check RBAC Role, Log Audit Record
+    Gate->>Deploy: Issue Scoped Deployment Command
+    Deploy->>n8n: Apply Validated Patch to Workflow / Config
+    Deploy->>n8n: Execute Post-Deploy Health Check Probe
+    alt Probe Fails
+        Deploy->>n8n: Immediate Rollback to Pre-Change Snapshot
+    end
+```
+
+### 8.1 Approval Identity & Token Generation
+- When a failure is diagnosed and a candidate patch is validated in the sandbox, an `incident_id` and structured canonical JSON payload are assembled:
+  `canonical_payload = SHA256(incident_id + diff_hash + test_proof_hash + expiration_timestamp)`
+- An ephemeral, single-use approval token is generated using HMAC-SHA256 (or Ed25519 signature) signed with the platform operator secret key.
+- The token includes a strict Time-to-Live (TTL: default 2 hours) and becomes invalid once used.
+
+### 8.2 Approver Authorization & Role-Based Access Control (RBAC)
+- Approvals cannot be submitted anonymously. The approver must authenticate via the operator portal using session JWTs backed by Multi-Factor Authentication (MFA).
+- Only operators assigned the `platform_admin` or `workflow_release_approver` role possess authorization to approve production state modifications.
+
+### 8.3 Immutable Audit Logging
+- Every approval lifecycle event (issuance, review, approval, rejection, expiration, execution, rollback) is permanently recorded in PostgreSQL table `recovery_approvals`.
+- Recorded metadata includes: `approval_id`, `incident_id`, `operator_id`, `operator_ip`, `approver_key_fingerprint`, `action_type`, `diff_hash`, `timestamp`, and `approval_signature`.
+
+### 8.4 Deployment Permissions & Execution Isolation
+- The diagnostic agent is strictly unprivileged: it has read-only access to execution error logs and runs exclusively inside an ephemeral sandbox. It has zero deployment credentials.
+- Only the **Deployment Dispatcher service** holds credentials to interface with n8n's administrative API or trigger database migrations.
+- The dispatcher creates an automated pre-deployment snapshot before applying any patch, guaranteeing immediate zero-downtime rollback if post-deployment health probes fail.
 
 ---
 
-## 9. Automated Debugging and Self-Healing Lifecycle
+## 9. Performance Targets & Required Benchmarks
 
-```mermaid
-stateDiagram-v2
-    [*] --> Healthy
-    Healthy --> ExecutionFailed: n8n Workflow Error Hook
-    ExecutionFailed --> CaptureContext: Extract Stack Trace & Input Payload
-    CaptureContext --> DebugAgent: Dispatch to Diagnostic Sub-Agent
-    DebugAgent --> RootCauseFound: Identify Failing Node or Schema Mismatch
-    RootCauseFound --> SandboxHarness: Generate Fix & Test in Isolated Sandbox
-    SandboxHarness --> TestPassed: Synthetic Test Passes
-    SandboxHarness --> DebugAgent: Test Fails (Iterate up to 2x)
-    TestPassed --> HumanApprovalPending: Generate Change Diff & Dispatch Notification
-    
-    state HumanApprovalGate {
-        HumanApprovalPending --> OperatorReviewed: Operator Inspects Diff in Dashboard
-        OperatorReviewed --> Approved: Cryptographic Sign-off
-        OperatorReviewed --> Rejected: Reject & Flag
-    }
+All performance metrics below are defined as **engineering design targets and assumptions**. They are **not** guarantees and will be formally verified through synthetic benchmarking in subsequent phases.
 
-    Approved --> DeployFix: Apply Patch to Target Workflow / Config
-    DeployFix --> MonitorRollback: Healthcheck Verification
-    MonitorRollback --> Healthy: Fix Stable
-    MonitorRollback --> Rollback: Regression Detected -> Immediate Rollback
-    Rejected --> Healthy: Discard Patch
-```
+### 9.1 Design Targets
 
-### Safety Principles for Self-Healing
-1. **Zero Unattended Production Writes:** Under no circumstance may a debugging agent alter an active workflow graph or database schema directly.
-2. **Ephemeral Testing:** Patches are validated exclusively in temporary runner containers using mocked inputs.
-3. **Audit Trail:** Every step of the diagnosis and approval process is permanently recorded in `recovery_approvals`.
+| Area | Performance Metric | Design Target (Estimate) | Verification Phase |
+| :--- | :--- | :--- | :--- |
+| **Ingress Webhook** | Intake & HMAC signature verification latency | < 25 ms at p95 | Phase 2 / Phase 4 |
+| **Model Manager Proxy** | Routing, fallback check, and token logging overhead | < 20 ms added overhead (excl. LLM latency) | Phase 3 |
+| **Vector Similarity Search** | Top-10 semantic memory retrieval over 50,000 embeddings | Target < 75 ms at p95 on 2 OCPU ARM64 | Phase 3 |
+| **End-to-End Chat Loop** | Telegram inbound message to outbound reply | Target < 2.5 s (dependent on provider generation) | Phase 4 |
+| **Resource Envelope** | Steady-state idle RAM usage on host | Target < 4.5 GB RAM total active | Phase 2 / Phase 7 |
+
+### 9.2 Required Benchmark Suites (Planned)
+1. **Vector Indexing & Retrieval Benchmark (Phase 3):** Measure query latency, memory consumption, and recall@10 on 10k, 50k, and 100k vectors using PostgreSQL `pgvector` HNSW indexes on 2 OCPU ARM64.
+2. **Concurrent Ingress Throughput Benchmark (Phase 2 & 4):** Measure Caddy -> n8n webhook intake throughput under 25, 50, and 100 concurrent requests to evaluate connection pool saturation and CPU spikes.
+3. **Model Manager Resilience Benchmark (Phase 3):** Simulate provider HTTP 429 and 503 error cascades to verify that fallback routing executes within 500 ms without dropping user sessions.
+4. **72-Hour Memory Leak & Soak Benchmark (Phase 7):** Continuously execute synthetic agent tasks for 72 hours to verify that n8n Node.js heap and PostgreSQL buffers remain bounded within the 12 GB RAM budget.
 
 ---
 
@@ -347,11 +386,11 @@ stateDiagram-v2
 
 | Risk Identifier | Severity | Likelihood | Technical Mitigation Strategy |
 | :--- | :--- | :--- | :--- |
-| **TR-01: RAM Starvation on ARM64** | High | Medium | Enforce strict Docker memory limits, configure 4 GB zram/swap, restrict in-memory binary buffering in n8n, pin PostgreSQL buffer pools. |
+| **TR-01: RAM Contention on ARM64** | High | Medium | Enforce strict Docker memory limits (`cgroups`), configure 4 GB NVMe swap, defer Redis and local Ollama, pin PostgreSQL buffer pools. |
 | **TR-02: LLM API Rate Limits & Outages** | High | High | Implement AI Model Manager fallback cascade across diverse providers (Anthropic $\to$ OpenAI $\to$ Gemini $\to$ OpenRouter). |
 | **TR-03: Recursive Agent Runaway / Token Bleed** | High | Low | Hardcode `MAX_DELEGATION_DEPTH=3`, enforce per-session token expenditure ceilings, terminate workflows on loop detection. |
 | **TR-04: Prompt Injection via Ingress Channels** | Critical | Medium | Sanitize user inputs, isolate system prompts, use structured outputs / function calling schemas, maintain separate user/developer roles. |
 | **TR-05: Rogue Tool Execution (MCP)** | Critical | Low | Whitelist allowed tools per agent, enforce container sandboxing without root privileges, require human approval for destructive operations. |
 | **TR-06: Oracle Cloud Instance Reclaim** | Medium | Medium | Automated daily off-site encrypted backups of PostgreSQL and n8n volumes to cloud object storage (S3-compatible / Cloudflare R2). |
-| **TR-07: Unchecked Auto-Recovery Regression** | Critical | Low | Strict architectural gate requiring human approval token before applying fixes; automatic snapshot rollback if health check fails. |
+| **TR-07: Unchecked Auto-Recovery Regression** | Critical | Low | Strict architectural gate requiring cryptographic human approval before applying fixes; automatic snapshot rollback if health check fails. |
 | **TR-08: Incompatible ARM64 Docker Images** | Medium | Low | Mandate multi-arch (`linux/arm64`) base images in CI/CD pipelines; pre-validate all images prior to deployment. |

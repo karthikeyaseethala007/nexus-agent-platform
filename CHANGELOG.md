@@ -32,3 +32,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `docs/architecture/roadmap.md`: 7-phase implementation roadmap with milestones and exit criteria.
   - `docs/architecture/threat-model.md`: Formal STRIDE threat model with DREAD risk rankings and concrete mitigations.
   - `docs/architecture/external-audit-plan.md`: Structured audit framework for evaluating and adapting external Claude Code agent repositories.
+

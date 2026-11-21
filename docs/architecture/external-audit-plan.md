@@ -125,3 +125,4 @@ Every adapted agent must be recorded in an adaptation ledger:
 This audit plan will be executed during **Phase 5 (Agent Ecosystem)** of the project roadmap. 
 
 No agent definitions will be imported, copied, or executed during Phase 1.
+

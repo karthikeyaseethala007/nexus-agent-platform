@@ -43,3 +43,4 @@ You will receive an acknowledgment within 48 hours and regular updates until res
 | :--- | :--- | :--- |
 | `0.1.x` (Phase 1/2) | Yes | Architectural & Infrastructure Foundation |
 | Legacy / Forks | No | Community-supported only |
+

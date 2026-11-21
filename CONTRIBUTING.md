@@ -78,3 +78,4 @@ We enforce the **Conventional Commits 1.0.0** specification. Commit messages mus
 ## 4. Architectural Decision Records (ADRs)
 
 Any substantial architectural change—such as introducing a new database, altering model routing behavior, or adopting a new communication provider—requires an ADR placed in `docs/architecture/technology-decisions.md` before implementation begins.
+

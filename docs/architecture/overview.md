@@ -5,12 +5,12 @@
 **Nexus Agent Platform** is an enterprise-grade, self-hosted AI Agent Platform engineered around **n8n Community Edition** as its workflow orchestration spine. The platform enables organizations to design, run, monitor, and continuously improve autonomous and semi-autonomous AI agents across diverse communication channels (Telegram, WhatsApp, voice/telephony) and AI providers (OpenAI, Anthropic Claude, Google Gemini, OpenRouter, and optional local Ollama models).
 
 Nexus is intentionally designed as an **extension and integration platform** built around n8n. It does **not** fork, replace, or rewrite n8n. Instead, it complements n8n by providing:
-1. A **Centralized AI Model Manager** for dynamic model routing, fallback cascades, cost tracking, and provider abstraction.
+1. A **Centralized AI Model Manager** for dynamic model routing, fallback cascades, cost tracking, and logical capability tier abstraction.
 2. A **Persistent Memory Architecture** combining relational session tracking with semantic vector search via PostgreSQL and `pgvector`.
 3. A **Model Context Protocol (MCP) Integration Layer** providing secure, sandboxed, and auditable tool access.
 4. A **Controlled Agent Registry** facilitating modular agent templates and bounded inter-agent delegation.
-5. A **Reliability and Self-Healing Engine** with a strict human-in-the-loop gate for automated failure analysis and controlled recovery.
-6. A standalone **Operational Dashboard** for monitoring, metrics, and approval handling.
+5. A **Reliability and Self-Healing Engine** (Phase 6 design) with a strict human-in-the-loop gate for automated failure analysis and controlled recovery.
+6. A standalone **Operational Dashboard** (Phase 7) for monitoring, metrics, and approval handling.
 
 ---
 
@@ -18,9 +18,10 @@ Nexus is intentionally designed as an **extension and integration platform** bui
 
 - **Orchestration First:** Leverage n8n's robust execution engine, webhook system, and visual workflow designer for deterministic logic while offloading complex agentic reasoning to modular sub-workflows and dedicated services.
 - **Resource Discipline:** Rigorously optimized for constrained environments, specifically an **Ubuntu Server 24.04 LTS (ARM64)** instance on **Oracle Cloud Always Free Ampere A1 (2 OCPU, up to 12 GB RAM)**.
+- **Minimal Day-1 Footprint:** Active Day-1 services (Caddy, n8n, PostgreSQL + pgvector, Nexus core adapter) consume ~3.7 GB RAM active and ~0.8 OCPU baseline, leaving **~4.0 to 5.4 GB unallocated RAM headroom** and **1.2 OCPU burst capacity** for kernel caching and spike absorption.
 - **Cloud-First AI Strategy:** Rely on cloud-hosted foundation models for high-reasoning tasks; keep local model execution (Ollama) strictly optional and resource-throttled.
 - **Controlled Delegation:** Prevent monolithic workflows by decomposing agent interactions into discrete, specialized agents with depth-limited, auditable delegation protocols.
-- **Immutable Human Authorization Gate:** Autonomous recovery agents are permitted to inspect errors and test proposed fixes in isolated sandboxes, but are cryptographically and architecturally prevented from applying production workflow, database, or infrastructure modifications without human approval.
+- **Immutable Human Authorization Gate (Phase 6 Design):** Autonomous recovery agents are permitted to inspect errors and test proposed fixes in isolated sandboxes, but are cryptographically and architecturally prevented from applying production workflow, database, or infrastructure modifications without human approval.
 
 ---
 
@@ -30,29 +31,29 @@ Nexus is intentionally designed as an **extension and integration platform** bui
 graph TD
     subgraph Users ["User & External Touchpoints"]
         U_TG["Telegram Users"]
-        U_WA["WhatsApp Users"]
-        U_VOX["Telephony Calls (PSTN)"]
+        U_WA["WhatsApp Users (Phase 4)"]
+        U_VOX["Telephony Calls (Phase 4)"]
         U_OP["Platform Operators"]
     end
 
-    subgraph Perimeter ["Ingress & Security Perimeter"]
-        CF["Cloudflare Tunnel / Edge WAF"]
+    subgraph Perimeter ["Ingress & Security Perimeter (Day-1 Core)"]
+        CF["Cloudflare Tunnel / Edge WAF (Optional)"]
         CAD["Caddy Reverse Proxy (TLS Termination)"]
         AUTH["HMAC & Webhook Verifier"]
     end
 
-    subgraph Orchestration ["Central Orchestration Spine"]
+    subgraph Orchestration ["Central Orchestration Spine (Day-1 Core)"]
         N8N["n8n Community Edition Engine"]
         WF_ROUTER["Domain & Channel Workflow Routers"]
     end
 
-    subgraph NexusServices ["Nexus Platform Services"]
-        MM["AI Model Manager\n(Routing, Fallback, Cost)"]
-        REG["Agent Registry & Templates"]
-        MEM["Memory Service\n(PostgreSQL + pgvector)"]
-        MCP_GW["MCP Integration Layer\n(Sandboxed Tool Runner)"]
-        REC_ENG["Reliability & Recovery Engine\n(Error Monitor & Test Sandbox)"]
-        DASH["Nexus Operator Dashboard"]
+    subgraph NexusServices ["Nexus Platform Services (Phased)"]
+        MM["AI Model Manager\n(Routing, Fallback, Cost) - Day-1 Core"]
+        REG["Agent Registry & Templates\n(Declarative Specs) - Phase 3/5"]
+        MEM["Memory Service\n(PostgreSQL + pgvector) - Day-1 Core"]
+        MCP_GW["MCP Integration Layer\n(Sandboxed Runner) - Phase 5"]
+        REC_ENG["Reliability & Recovery Engine\n(Error Monitor & Test Sandbox) - Phase 6"]
+        DASH["Nexus Operator Dashboard - Phase 7"]
     end
 
     subgraph ExternalProviders ["AI Providers & MCP Servers"]
@@ -60,7 +61,7 @@ graph TD
         LLM_ANT["Anthropic Claude API"]
         LLM_GEM["Google Gemini API"]
         LLM_OR["OpenRouter API"]
-        LLM_OLL["Ollama (ARM64 Local - Optional)"]
+        LLM_OLL["Ollama (ARM64 Local - Deferred/Optional)"]
         MCP_EXT["External MCP Servers"]
     end
 
@@ -85,18 +86,20 @@ graph TD
 
 ---
 
-## 4. Subsystem Overview
+## 4. Subsystem Overview & Deployment Phasing
 
-| Subsystem | Primary Role | Implementation Mechanism |
-| :--- | :--- | :--- |
-| **Ingress & Security** | Ingress TLS termination, DDoS mitigation, webhook signature verification | Caddy reverse proxy, optional Cloudflare Tunnel, custom HMAC-SHA256 middleware |
-| **Orchestrator** | Event reception, node execution, state management, timer scheduling | n8n Community Edition in Docker |
-| **AI Model Manager** | Unified LLM abstraction, model capability registry, routing, token accounting | FastAPI/Python service or modular n8n workflow sub-nodes |
-| **Agent Registry** | Role definitions, system prompts, tool whitelists, delegation rules | Declarative YAML specifications stored in Git and cached in PostgreSQL |
-| **Memory System** | Short-term conversation history, execution logs, semantic document embeddings | PostgreSQL 16 with `pgvector` HNSW indexes |
-| **MCP Integration Layer** | Standardized tool invocation, schema discovery, permission gating | MCP client runtime with containerized tool sandboxing |
-| **Reliability & Recovery** | Automated failure triaging, root cause analysis, isolated candidate testing | Event listener, diagnostic sub-agent, human approval webhook |
-| **Operator Dashboard** | Token spend, agent statuses, execution logs, human approval actions | Lightweight React/TypeScript or Svelte web UI decoupled from n8n core |
+| Subsystem | Primary Role | Implementation Mechanism | Deployment Status |
+| :--- | :--- | :--- | :--- |
+| **Ingress & Security** | Ingress TLS termination, DDoS mitigation, webhook signature verification | Caddy reverse proxy, optional Cloudflare Tunnel, HMAC middleware | **Day-1 Core (Phase 2)** |
+| **Orchestrator** | Event reception, node execution, state management, timer scheduling | n8n Community Edition in Docker | **Day-1 Core (Phase 2)** |
+| **Primary Database** | Relational state, execution history, vector embeddings | PostgreSQL 16-alpine with `pgvector` HNSW indexes | **Day-1 Core (Phase 2)** |
+| **AI Model Manager** | Multi-provider client abstraction, capability routing, fallback cascade | FastAPI/Python service or modular n8n workflow sub-nodes | **Day-1 Core (Phase 3)** |
+| **Agent Registry** | Role definitions, system prompts, tool whitelists, delegation rules | Declarative YAML specifications stored in Git and cached in DB | **Phase 3 & Phase 5** |
+| **MCP Integration Layer** | Standardized tool invocation, schema discovery, permission gating | MCP client runtime with containerized tool sandboxing | **Phase 5** |
+| **Communication Gateway** | Ingress channels: Telegram, WhatsApp, Telephony | Modular webhook handlers and telephony connectors | **Telegram (Phase 3), Voice/WA (Phase 4)** |
+| **Reliability & Recovery** | Automated failure triaging, root cause analysis, isolated candidate testing | Event listener, diagnostic sub-agent, human approval webhook | **Phase 6 Design** |
+| **Operator Dashboard** | Operational observability, cost metrics, agent catalog viewer, approval portal | Lightweight React/TypeScript SPA decoupled from n8n core | **Deferred to Phase 7** |
+| **Queue / Cache (Redis)** | Background queue offloading | Redis Alpine container | **Deferred until justified** |
 
 ---
 
@@ -106,18 +109,21 @@ To maintain transparent project governance, decisions are cataloged by status:
 
 ### Confirmed Decisions
 - **Host OS:** Ubuntu Server 24.04 LTS (ARM64).
-- **Compute Envelope:** Oracle Cloud Always Free Ampere A1 (2 OCPU, 12 GB RAM, 50 GB storage).
+- **Physical Compute Envelope:** Oracle Cloud Always Free Ampere A1 (2 OCPU physical allocation, up to 12 GB RAM, 50 GB NVMe storage).
+- **Resource Discipline:** Strict 2.0 OCPU baseline budget, cgroups burst limits, and ~4.0 to 5.4 GB unallocated RAM headroom with 4 GB NVMe swapfile.
 - **Core Orchestrator:** n8n Community Edition as central workflow engine.
-- **Database:** PostgreSQL 16+ with `pgvector` for unified relational and vector storage.
-- **Cloud-First AI:** Primary reasoning on OpenAI, Anthropic, Gemini, OpenRouter; Ollama strictly optional.
-- **Human-in-the-Loop Safety:** Mandatory approval gate for all self-healing actions modifying production state.
+- **Primary Database:** PostgreSQL 16+ with `pgvector` for unified relational and vector storage (Redis deferred).
+- **Cloud-First AI Strategy:** Primary reasoning on OpenAI, Anthropic, Gemini, OpenRouter via Logical Capability Aliases (`tier_reasoning`, `tier_fast_chat`, etc.); Ollama deferred.
+- **Controlled Delegation:** Strict depth bounding (`MAX_DELEGATION_DEPTH=3`) and context pruning.
+- **Human-in-the-Loop Safety:** Mandatory cryptographic approval gate for all self-healing actions modifying production state (Phase 6 design).
 
-### Proposed Decisions (Pending Phase 2 Validation)
+### Proposed Decisions (Pending Project Owner Approval)
+- **Project Open-Source License:** Apache License 2.0 recommended vs. MIT License (see ADR-000 for comparative analysis and separation from n8n's Sustainable Use License).
 - **Ingress Strategy:** Caddy for direct public IP setups; Cloudflare Tunnel for firewalled/NAT setups.
-- **Service Language:** Python (FastAPI) for AI Model Manager and MCP gateway due to mature LLM/MCP SDK support.
-- **Queue Layer:** Redis deferred unless concurrent webhook volume exceeds PostgreSQL connection pool.
+- **Support Service Language:** Python (FastAPI) for AI Model Manager and MCP gateway due to mature LLM/MCP SDK support.
+- **Primary Telephony Provider:** Twilio as initial reference provider; Exotel as regional alternative.
 
-### Unresolved Questions
+### Unresolved Questions & External Dependencies
 1. Regional availability and capacity constraints for Oracle Cloud Ampere A1 in the target deployment tenancy.
 2. Selection of primary telephony provider (Twilio vs Exotel) depending on geographical jurisdiction and compliance requirements.
-3. n8n Community Edition licensing boundaries regarding multi-tenant dashboard integrations.
+3. Actual pricing tiers and model availability validation when Phase 3 begins.

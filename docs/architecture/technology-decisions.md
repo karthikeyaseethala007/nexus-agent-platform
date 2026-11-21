@@ -4,6 +4,27 @@ This document captures the foundational Architectural Decision Records governing
 
 ---
 
+## ADR-000: Open-Source Project License Selection (Apache 2.0 vs. MIT)
+
+- **Status:** PROPOSED (Pending Project Owner Approval)
+- **Date:** 2026-11-21
+- **Context:** The Nexus Agent Platform is being established as an open-source, production-oriented AI agent platform. A permissive, community-friendly license is required that balances adoption freedom with legal protections. Additionally, the project's license must remain strictly distinct from n8n's underlying software license.
+- **Comparison & Analysis:**
+  - **MIT License:**
+    - *Advantages:* Minimalist (1 short paragraph), universally understood, maximum developer freedom, lowest barrier to adoption.
+    - *Disadvantages:* Lacks an express grant of patent rights; lacks patent retaliation provisions; provides minimal guidance on trademark usage or attribution preservation in distributed binaries.
+  - **Apache License 2.0:**
+    - *Advantages:* Includes an explicit contributor patent grant (protecting users and downstreams from contributor patent litigation); includes a patent retaliation clause (terminating patent licenses if a user sues the project for infringement); provides clear terms for copyright notices, derivative works, and contribution handling; widely preferred by enterprise open-source consortia (e.g. Apache Software Foundation, CNCF).
+    - *Disadvantages:* Longer legal text; requires explicit retention of NOTICE files and tracking of modified files.
+- **Separation from n8n Community Edition License:**
+  - n8n Community Edition is licensed by n8n GmbH under the **Sustainable Use License (fair-code)**. Under this license, users may self-host, inspect, modify, and execute n8n internally for free, but are prohibited from providing n8n as a managed commercial service (SaaS) to third parties.
+  - Nexus Agent Platform is an external orchestration wrapper, configuration layer, and microservice ecosystem that communicates with n8n strictly via external HTTP webhooks and REST APIs. It is **not** a fork, modification, or derivative work of n8n.
+  - Consequently, the open-source license chosen for Nexus Agent Platform applies exclusively to the Nexus repository and its bespoke services. Users self-hosting the complete stack are subject to n8n's Sustainable Use License for the n8n container, and the Nexus license for all Nexus platform code.
+- **Architectural Recommendation:** We recommend **Apache License 2.0** if enterprise adoption, contributor patent protection, and institutional safety are primary goals. If absolute minimalism and friction-free community copying are prioritized, **MIT** is the optimal choice.
+- **Consequences:** The choice will be formalized once approved by the Project Owner.
+
+---
+
 ## ADR-001: Selection of n8n Community Edition as Core Orchestration Spine
 
 - **Status:** Confirmed
@@ -18,16 +39,16 @@ This document captures the foundational Architectural Decision Records governing
 
 ---
 
-## ADR-002: PostgreSQL + pgvector as Unified Relational and Vector Store
+## ADR-002: PostgreSQL + pgvector as Unified Relational and Vector Store (Redis Deferred)
 
 - **Status:** Confirmed
 - **Date:** 2026-11-21
-- **Context:** The platform requires relational data persistence (user accounts, session history, execution logs, billing records) and high-performance vector storage for agent semantic memory and RAG retrieval.
-- **Decision:** Utilize **PostgreSQL 16+** with the **`pgvector`** extension as the unified persistence store.
+- **Context:** The platform requires relational data persistence (user accounts, session history, execution logs, billing records) and vector storage for agent semantic memory. Deploying multiple separate databases (relational, vector, key-value) would violate our strict 12 GB RAM budget.
+- **Decision:** Utilize **PostgreSQL 16+** with the **`pgvector`** extension as the unified persistence store. Defer **Redis** deployment until Day-1 webhook volume or background queues explicitly require offloading from PostgreSQL.
 - **Alternatives Considered:**
-  - *Separate Vector Database (Pinecone / Qdrant / Milvus):* Introducing a separate vector database adds operational overhead and consumes additional RAM, which directly violates our constrained 12 GB RAM budget.
-  - *NoSQL / MongoDB:* Lacks ACID guarantees and strong relational joins needed for billing and audit records.
-- **Consequences:** Drastically simplifies operations, backups, and disaster recovery. All relational and vector data resides within a single ACID-compliant database instance, utilizing HNSW indexes for sub-millisecond similarity search within ~2.5 GB of RAM.
+  - *Separate Vector Database (Pinecone / Qdrant / Milvus):* Introducing a separate vector database adds operational overhead and consumes 1–2 GB additional RAM, risking OOM events on a 12 GB host.
+  - *Immediate Redis Queue Deployment:* Redis adds an extra service container and memory overhead. PostgreSQL with `SKIP LOCKED` or n8n's built-in queue satisfies Day-1 operational volume.
+- **Consequences:** Drastically simplifies operations, backups, and disaster recovery. All relational and vector data resides within a single ACID-compliant database instance, with HNSW indexing for approximate nearest neighbor search within ~2.5 GB of RAM.
 
 ---
 
@@ -36,11 +57,13 @@ This document captures the foundational Architectural Decision Records governing
 - **Status:** Confirmed
 - **Date:** 2026-11-21
 - **Context:** To ensure long-term self-hosted sustainability without mandatory recurring cloud hosting fees, the platform must operate reliably on accessible free-tier compute.
-- **Decision:** Standardize on **Ubuntu Server 24.04 LTS (ARM64)** deployed on **Oracle Cloud Infrastructure (OCI) Always Free Ampere A1** (up to 2 OCPU, up to 12 GB RAM, 50 GB storage).
-- **Alternatives Considered:**
-  - *x86_64 Cloud VPS (DigitalOcean / AWS t3/t4g):* Incurs ongoing monthly charges or provides negligible RAM (1–2 GB) unsuitable for containerized orchestration + vector databases.
-  - *Local Bare Metal:* Lacks predictable public IP, high-availability power, and automated DNS connectivity for webhooks.
-- **Consequences:** All Docker containers, Python runtimes, and binaries must be validated for native `linux/arm64` architecture. Resource usage must be bounded using cgroups to prevent kernel OOM events.
+- **Decision:** Standardize on **Ubuntu Server 24.04 LTS (ARM64)** deployed on **Oracle Cloud Infrastructure (OCI) Always Free Ampere A1** (2 OCPU, up to 12 GB RAM, 50 GB storage).
+- **Resource Discipline:**
+  - Total physical host capacity: **2.0 OCPU**.
+  - Baseline guaranteed capacity is strictly budgeted across services (OS: 0.25, Postgres: 0.35, n8n: 0.40, Ingress: 0.05, Nexus: 0.20, MCP: 0.15, Buffer: 0.60 = 2.00 OCPU).
+  - Container burst ceilings are configured via cgroups (`cpus: "1.0"` for n8n and Postgres) allowing opportunistic bursts when other services are idle.
+  - Unallocated RAM headroom of ~4.0 to 5.4 GB is preserved for kernel disk cache and spike protection, backed by a 4 GB NVMe swapfile.
+- **Consequences:** All Docker containers, Python runtimes, and binaries must be validated for native `linux/arm64` architecture.
 
 ---
 
@@ -57,42 +80,38 @@ This document captures the foundational Architectural Decision Records governing
 
 ---
 
-## ADR-005: Cloud-First AI Strategy with Optional Local Ollama Support
+## ADR-005: Cloud-First AI Strategy with Logical Capability Aliases
 
 - **Status:** Confirmed
 - **Date:** 2026-11-21
-- **Context:** Agent tasks require varying degrees of reasoning, from simple intent classification to complex multi-step code synthesis. Local LLMs on ARM64 Ampere A1 (without dedicated GPU) execute slowly and exhaust RAM quickly.
-- **Decision:** Prioritize cloud-hosted AI APIs (OpenAI, Anthropic Claude, Google Gemini, OpenRouter) as primary reasoning engines. Support **Ollama** solely as an optional, opt-in integration for lightweight models (e.g., Llama 3.2 3B).
-- **Alternatives Considered:**
-  - *Local-only LLMs (Mandatory Ollama/vLLM):* Infeasible on 2 OCPU ARM64 without discrete GPU; token generation rates drop below 3 tokens/sec and starve host RAM.
-  - *Single-Provider Lock-in (OpenAI only):* High risk of rate limits, billing surprises, and vendor dependency.
-- **Consequences:** Ensures snappy, reliable agent performance with massive context windows (up to 2M tokens on Gemini 1.5 Pro) while maintaining total architectural flexibility to run local models when dedicated hardware is available.
+- **Context:** Agent tasks require varying degrees of reasoning. Hardcoding static model snapshot names (e.g. `claude-3-5-sonnet-20241022`) creates fragile workflows that break upon model deprecation. Additionally, local LLMs on ARM64 Ampere A1 (without GPU) cause severe CPU saturation and slow generation rates.
+- **Decision:** 
+  1. Prioritize cloud-hosted foundation model APIs (Anthropic, OpenAI, Google Gemini, OpenRouter) as primary reasoning engines.
+  2. Implement a **Logical Capability Alias Architecture** (`tier_reasoning`, `tier_fast_chat`, `tier_embedding`, `tier_open_weights`) mapped dynamically to concrete provider models via configuration.
+  3. Validate actual model availability, API versions, and pricing dynamically via provider endpoints on service initialization.
+  4. Defer local Ollama inference, keeping it strictly optional and isolated for non-critical testing.
+- **Consequences:** Decouples workflows from ephemeral model IDs. Ensures high-throughput reasoning with massive context windows while preserving host CPU for workflow orchestration.
 
 ---
 
-## ADR-006: Standalone Operator Dashboard Independent of n8n UI
+## ADR-006: Standalone Operator Dashboard Independent of n8n UI (Deferred to Phase 7)
 
 - **Status:** Confirmed
 - **Date:** 2026-11-21
 - **Context:** n8n provides a visual workflow canvas for workflow authoring, but is not designed as an end-user dashboard for monitoring aggregated token costs, managing agent registries, reviewing telephony call logs, or processing human-in-the-loop approvals.
-- **Decision:** Build an independent, lightweight web dashboard (React / Vite + FastAPI backend) communicating with n8n via its documented REST API and webhooks.
-- **Alternatives Considered:**
-  - *Using n8n UI Exclusively:* Insufficient for role-based operational oversight, cost ledgers, and approval workflows.
-  - *Custom Fork of n8n Frontend:* Violates the core tenet of not forking n8n; introduces severe maintenance and upgrade friction.
-- **Consequences:** Decouples operational visibility from workflow authoring. Protects non-technical operators from accidentally altering workflow nodes while providing purpose-built approval interfaces.
+- **Decision:** Build an independent, lightweight web dashboard (React / Vite + FastAPI backend) communicating with n8n via its documented REST API and webhooks. Defer frontend build to Phase 7 to keep Day-1 deployment minimal.
+- **Consequences:** Decouples operational visibility from workflow authoring. Keeps early development phases lightweight and focused on core engine stability.
 
 ---
 
-## ADR-007: Mandatory Human-in-the-Loop Gate for Automated Recovery
+## ADR-007: Mandatory Human-in-the-Loop Gate for Automated Recovery (Phase 6 Design Specification)
 
 - **Status:** Confirmed
 - **Date:** 2026-11-21
 - **Context:** AI-driven automated recovery can diagnose execution failures and propose patches. However, granting autonomous agents unrestricted write access to production workflows or databases introduces immense risk of cascading outages or unintended data corruption.
 - **Decision:** Enforce a strict, cryptographic **Human-in-the-Loop (HITL) Gate**. Debugging agents may capture logs, identify root causes, draft diffs, and validate fixes in temporary isolated sandboxes, but **cannot deploy** to production without explicit human authorization.
-- **Alternatives Considered:**
-  - *Fully Autonomous Self-Healing:* Unacceptable operational risk; hallucinations or subtle logic errors could corrupt production data or lock out operators.
-  - *Manual-Only Debugging:* Misses the opportunity for AI-assisted diagnostic triaging and patch preparation.
-- **Consequences:** Balances the speed of AI diagnostic triage with the safety of human oversight. All applied recovery actions are cryptographically signed and logged.
+- **Specification Details:** Ephemeral HMAC/Ed25519 single-use tokens, RBAC verification (`platform_admin` / `workflow_release_approver`), immutable audit logging in `recovery_approvals`, and privileged Deployment Dispatcher isolation.
+- **Implementation Status:** Design specification for Phase 6. Not currently implemented in Phase 1.
 
 ---
 
@@ -100,9 +119,6 @@ This document captures the foundational Architectural Decision Records governing
 
 - **Status:** Confirmed
 - **Date:** 2026-11-21
-- **Context:** Complex agent ecosystems (e.g. 50+ specialized personas) can become unmanageable if constructed as a single monolithic orchestrator. Conversely, unconstrained multi-agent delegation risks infinite loops and rapid budget depletion.
+- **Context:** Complex agent ecosystems can become unmanageable if constructed as a single monolithic orchestrator. Conversely, unconstrained multi-agent delegation risks infinite loops and rapid budget depletion.
 - **Decision:** Architect agents as modular sub-workflows invoked via a **Controlled Delegation Protocol** enforcing a strict recursion depth limit (`MAX_DELEGATION_DEPTH=3`), structured input/output schemas, and context pruning.
-- **Alternatives Considered:**
-  - *Unstructured Autonomous Swarms (AutoGPT style):* High risk of token loops, unpredictable behavior, and difficult debugging.
-  - *Single Monolithic Workflow:* Huge file sizes, extreme memory consumption in n8n, and impossible concurrent editing.
 - **Consequences:** Clean separation of concerns. Sub-agents can be developed, tested, and updated independently while maintaining deterministic guardrails against runaway execution.
