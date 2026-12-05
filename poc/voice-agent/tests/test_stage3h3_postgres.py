@@ -97,7 +97,11 @@ def _mint_token(
 
 
 def _new_repo(app_url: str, auth: PrincipalAuthenticator) -> PostgresModelRepository:
-    return PostgresModelRepository(app_url, master_kek=_EPHEMERAL_TEST_KEK, authenticator=auth)
+    from src.core.db_config import assert_scratch_db_marker_on_connection
+    repo = PostgresModelRepository(app_url, master_kek=_EPHEMERAL_TEST_KEK, authenticator=auth)
+    with repo._get_connection() as conn:
+        assert_scratch_db_marker_on_connection(conn)
+    return repo
 
 
 def _close_repo(repo: PostgresModelRepository) -> None:

@@ -101,6 +101,7 @@ def _pkg_installed(mod_name: str) -> bool:
 
 
 def check_postgres_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
+    opt_in_ok = env.get("NEXUS_ALLOW_DESTRUCTIVE_TEST_DB") == "1"
     test_url = (env.get("NEXUS_DB_TEST_URL") or "").strip()
     maint_url = (env.get("NEXUS_DB_TEST_MAINT_URL") or "").strip()
 
@@ -108,7 +109,12 @@ def check_postgres_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
     test_detail = "Missing NEXUS_DB_TEST_URL (fallback to NEXUS_DB_RUNTIME_URL is prohibited)"
     if _has_real_env(env, "NEXUS_DB_TEST_URL"):
         try:
-            assert_isolated_test_db_url(test_url, label="NEXUS_DB_TEST_URL", env=env)
+            assert_isolated_test_db_url(
+                test_url,
+                label="NEXUS_DB_TEST_URL",
+                env=env,
+                require_destructive_opt_in=False,
+            )
             test_ok = True
             test_detail = "NEXUS_DB_TEST_URL validated for isolated nexus_integration_test (redacted)"
         except RuntimeDatabaseIdentityError as exc:
@@ -118,7 +124,12 @@ def check_postgres_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
     maint_detail = "Missing NEXUS_DB_TEST_MAINT_URL (fallback to NEXUS_DB_MAINTENANCE_URL is prohibited)"
     if _has_real_env(env, "NEXUS_DB_TEST_MAINT_URL"):
         try:
-            assert_isolated_test_db_url(maint_url, label="NEXUS_DB_TEST_MAINT_URL", env=env)
+            assert_isolated_test_db_url(
+                maint_url,
+                label="NEXUS_DB_TEST_MAINT_URL",
+                env=env,
+                require_destructive_opt_in=False,
+            )
             maint_ok = True
             maint_detail = "NEXUS_DB_TEST_MAINT_URL validated for isolated nexus_integration_test (redacted)"
         except RuntimeDatabaseIdentityError as exc:
@@ -129,6 +140,11 @@ def check_postgres_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
             name="psycopg_installed",
             satisfied=_pkg_installed("psycopg"),
             detail="psycopg package available" if _pkg_installed("psycopg") else "psycopg package missing",
+        ),
+        PrerequisiteCheck(
+            name="destructive_test_opt_in",
+            satisfied=opt_in_ok,
+            detail="NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1 verified" if opt_in_ok else "Set NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1 to authorize destructive scratch DB tests",
         ),
         PrerequisiteCheck(
             name="isolated_test_db_url",
@@ -288,6 +304,7 @@ def _run_postgres_acceptance(files: Sequence[str], *, cwd: Path, env: Mapping[st
             "PGSERVICEFILE",
         )
     }
+    scrubbed_env["NEXUS_ALLOW_DESTRUCTIVE_TEST_DB"] = "1"
     scrubbed_env["NEXUS_DB_TEST_URL"] = test_url
     scrubbed_env["NEXUS_DB_TEST_MAINT_URL"] = maint_url
     return _run_pytest_files(files, cwd=cwd, env=scrubbed_env)

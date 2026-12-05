@@ -289,6 +289,10 @@ def verify_maintenance_identity(conn: Any) -> None:
 
 ISOLATED_TEST_DB_NAME = "nexus_integration_test"
 ISOLATED_TEST_DB_PORT = 5433
+DESTRUCTIVE_TEST_OPT_IN_ENV = "NEXUS_ALLOW_DESTRUCTIVE_TEST_DB"
+SCRATCH_MARKER_TABLE = "nexus_scratch_marker"
+SCRATCH_MARKER_KEY = "isolated_integration_test"
+SCRATCH_MARKER_VALUE = "NEXUS_EPHEMERAL_SCRATCH_DB"
 _BLOCKED_PG_ENV_VARS = ("PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGSERVICE", "PGSERVICEFILE")
 _BLOCKED_QUERY_KEYS = frozenset({"host", "hostaddr", "port", "dbname", "service", "passfile"})
 
@@ -363,14 +367,20 @@ def assert_isolated_test_db_url(
     *,
     label: str = "NEXUS_DB_TEST_URL",
     env: Optional[Mapping[str, str]] = None,
+    require_destructive_opt_in: bool = True,
 ) -> str:
     """
     Validates that `conn_str` targets the isolated `nexus_integration_test` database
-    on local loopback port 5433, rejects PG* overrides, multi-host URLs, and query
-    parameter overrides, and blocks collisions with runtime/maintenance/migration URLs.
+    on local loopback port 5433, requires NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1 when
+    `require_destructive_opt_in=True`, rejects PG* overrides, multi-host URLs, and
+    query parameter overrides, and blocks collisions with runtime/maintenance/migration URLs.
     Never includes credentials in errors.
     """
     source_env = env if env is not None else os.environ
+    if require_destructive_opt_in and source_env.get(DESTRUCTIVE_TEST_OPT_IN_ENV) != "1":
+        raise RuntimeDatabaseIdentityError(
+            f"SAFETY ABORT: {DESTRUCTIVE_TEST_OPT_IN_ENV}=1 is required to authorize destructive integration tests."
+        )
     active_pg = [v for v in _BLOCKED_PG_ENV_VARS if (source_env.get(v) or "").strip()]
     if active_pg:
         raise RuntimeDatabaseIdentityError(
@@ -406,3 +416,31 @@ def assert_isolated_test_db_url(
             )
 
     return validated
+
+
+def assert_scratch_db_marker_on_connection(conn: Any) -> None:
+    """
+    Verifies on an existing database connection that the target database carries
+    the explicit ephemeral scratch marker (`nexus_scratch_marker`).
+    Fails closed if the marker table or row is absent. Never creates the marker.
+    """
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT marker_value FROM {SCRATCH_MARKER_TABLE} "
+                "WHERE marker_key = %s LIMIT 1;",
+                (SCRATCH_MARKER_KEY,),
+            )
+            row = cur.fetchone()
+    except Exception as exc:
+        raise RuntimeDatabaseIdentityError(
+            f"SAFETY ABORT: Failed to verify '{SCRATCH_MARKER_TABLE}' on target database connection "
+            f"({type(exc).__name__}); refusing destructive test operations."
+        ) from exc
+
+    val = (row.get("marker_value") if isinstance(row, dict) else row[0]) if row else None
+    if val != SCRATCH_MARKER_VALUE:
+        raise RuntimeDatabaseIdentityError(
+            f"SAFETY ABORT: Target database lacks verified '{SCRATCH_MARKER_TABLE}' row "
+            f"('{SCRATCH_MARKER_KEY}'); refusing destructive test operations."
+        )

@@ -1,30 +1,61 @@
 # Nexus Agent Platform — Remaining Work & Requirements Matrix
 
 **Last Verified:** 2026-12-05  
-**Current Offline Baseline (`.venv`, Python 3.14.6):** `246 passed, 7 skipped in 11.41s` (`SELF-VERIFIED`) + `7 passed` in `test_postgres_isolation_guard.py` (`20 passed in 0.09s` with `test_stage3k_external_acceptance.py`).  
-**Approval State:** `A1=NO` (blank in prompt — no temporary Python 3.12 virtualenv/installs permitted).
+**Offline Baseline (`.venv`, Python 3.14.6):** `246 passed, 7 skipped in 11.41s` (`--ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py`) + `22 passed in 0.16s` (`test_postgres_isolation_guard.py` + `test_stage3k_external_acceptance.py`).  
+**Python 3.12 Dependency Compatibility:** **`UNVERIFIED`** (`BLOCKED` — `A1=NO`).
 
 ---
 
-## 1. Requirements Matrix
+## 1. Requirements Matrix (Architecture, Decisions & Roadmap)
 
-| ID | Source | Code | Test | Evidence | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **REQ-SEC-PG-GUARD** | Section 5 (Postgres safety) | `src/core/db_config.py`, `src/core/external_acceptance.py`, all 6 `*postgres*` / stress test files | `tests/test_postgres_isolation_guard.py`, `tests/test_stage3k_external_acceptance.py` | `20 passed in 0.09s` (`SELF-VERIFIED`); blocks DNS/non-loopback, non-5433 port, query params, `PG*` vars, multi-host URLs, and runtime/maint/migration collisions | `PASS (Offline; Independent Review Required)` |
-| **REQ-DEPS-PY312** | Section 5 (Dependencies) | `requirements.txt`, `poc/voice-agent/pyproject.toml` | AST import scan + `tomllib` check | `TOML_OK`; declared `oci`, `redis`, `uvicorn`, `psycopg-pool`, `mem0ai`, `feedparser`, `yt-dlp`, `numpy`, `respx`, etc. | `PASS (Declared)` |
-| **REQ-PY312-VERIFY** | Section 5 & 10 (Python 3.12) | `requirements.txt`, `poc/voice-agent/pyproject.toml` | Offline baseline in Python 3.12 | Blocked because `A1=NO` (no temp Python 3.12 env permitted) | `BLOCKED (A1=NO)` |
-| **REQ-CORE-PLATFORM** | Roadmap / Stages 3A–3J.1 + Harness 2 | `src/web/server.py`, `src/core/*`, `src/tools/*`, `src/speech/*`, `src/telephony/*`, `src/voice_engine/*`, `src/harness2/*` | `tests/` (offline suite) | `246 passed, 7 skipped in 11.41s` (`SELF-VERIFIED`, `.venv` Python 3.14.6) | `PASS (Offline)` |
-| **REQ-EXT-POSTGRES** | Stage 3K / Roadmap Phase 2–3 | `src/core/external_acceptance.py`, 6 `*postgres*` test files | `postgres` acceptance group | `BLOCKED` (`isolated_test_db_url`, `isolated_test_maint_url` missing) | `BLOCKED (Infra)` |
-| **REQ-EXT-REDIS** | Stage 3K / `DEC-003` | `src/core/auth.py` (`RedisJTIRevocationStore`) | `redis` acceptance group | `BLOCKED` (`NEXUS_REDIS_URL` missing) | `BLOCKED (Infra)` |
-| **REQ-EXT-OCI-KMS** | Stage 3K / `DEC-002`, `3I` | `src/core/kms.py`, `src/core/config_recovery.py` | `oci-kms` acceptance group | `BLOCKED` (`NEXUS_KMS_BACKEND`, Vault/KMS OCIDs, OCI auth missing) | `BLOCKED (Infra)` |
-| **REQ-EXT-OIDC** | Stage 3K / `DEC-003` | `src/core/auth.py` (`build_keycloak_authenticator_from_env`) | `oidc` acceptance group | `BLOCKED` (`NEXUS_OIDC_ISSUER`, `JWKS_URL`, Redis missing) | `BLOCKED (Infra)` |
-| **REQ-EXT-MODEL-MGR** | Stage 3K / `DEC-008`, `DEC-009` | `src/core/model_persistence.py` (`__nexus_central__`) | `model-manager` acceptance group | `BLOCKED` (`NEXUS_DB_RUNTIME_URL`, `oci-kms` missing) | `BLOCKED (Infra)` |
-| **REQ-EXT-LIVEKIT** | Stage 3K / Phase 2A, 3C | `src/core/livekit_agent.py`, `tests/test_live_sfu_integration.py` | `livekit` acceptance group | `BLOCKED` (`LIVEKIT_*`, `NEXUS_ACCEPTANCE_LIVE_SFU=1` missing) | `BLOCKED (Infra)` |
-| **REQ-EXT-MEDIA** | Stage 3K / Phase 3C | `src/speech/*`, `src/core/media_providers.py` | `media-providers` acceptance group | `BLOCKED` (`--allow-paid-provider-calls` & provider keys missing) | `BLOCKED (Paid Opt-In)` |
+| ID | Source | Code | Test / Evidence | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **REQ-ADR-000** | `technology-decisions.md` (`ADR-000`) | `LICENSE`, `README.md`, `src/tools/n8n_bridge.py` | Apache 2.0 `LICENSE` separate from n8n; `tests/test_n8n_integration.py` | `PASS` |
+| **REQ-ADR-001** | `technology-decisions.md` (`ADR-001`) | `src/tools/n8n_bridge.py`, `src/core/conversational_execution.py` | `tests/test_n8n_integration.py`, `tests/test_stage3h2_conversational_execution.py` | `PASS` |
+| **REQ-ADR-002 / 013** | `ADR-002`, `ADR-013` (PG16 + `pgvector`; ephemeral Redis) | `src/core/model_persistence.py`, `src/core/auth.py` | Offline unit tests pass; live PG16+`pgvector` & Redis `BLOCKED` | `BLOCKED (Infra)` |
+| **REQ-ADR-003 / 011 / 017** | `ADR-003`, `ADR-011`, `ADR-017`, `DEC-005` (OCI + Hetzner topology) | `infra/terraform/*.tf`, `poc/voice-agent/docker/` | Declarative IaC/Compose templates present; cloud provisioning `BLOCKED` | `BLOCKED (Infra)` |
+| **REQ-ADR-004** | `ADR-004` (Caddy TLS / Cloudflare Tunnel) | `poc/voice-agent/docker/Caddyfile`, `docker-compose.yml` | Static config present; live container startup `BLOCKED` | `BLOCKED (Infra)` |
+| **REQ-ADR-005 / 018** | `ADR-005`, `ADR-018`, `DEC-008`, `DEC-009` (Model Manager & OpenRouter) | `src/core/model_manager.py`, `model_adapters.py`, `openrouter_accounting.py` | Mocked `httpx.MockTransport` tests pass; live `__nexus_central__` DB + OpenRouter `BLOCKED` | `BLOCKED (Infra)` |
+| **REQ-ADR-006** | `ADR-006` (Standalone Operator UI) | `src/web/static/platform.{html,js,css}`, `ops.html`, `agents.html`, `chat.html` | `tests/test_stage3f5_frontend.py`, `tests/test_stage3h5_control_plane_ui.py`, `node --check` (`JS_SYNTAX_OK`) | `PASS (Offline)` |
+| **REQ-ADR-007** | `ADR-007` (Mandatory HITL approval gate) | `src/core/conversational_execution.py`, `src/web/server.py` | `tests/test_stage3h2_conversational_execution.py`, `tests/test_stage3h5_control_plane_ui.py` | `PASS (Offline)` |
+| **REQ-ADR-008** | `ADR-008` (Controlled sub-agent delegation) | `src/core/multi_agent.py`, `src/core/agent_workspace.py` | `tests/test_multi_agent_integration.py`, `tests/test_stage3f1_hardening.py`, `tests/test_stage3f2_durability.py` | `PASS (Offline)` |
+| **REQ-ADR-009 / 019** | `ADR-009`, `ADR-019` (Multi-tenant RLS & idempotency) | `src/core/model_persistence.py`, `src/core/schema_migrations.py` | `tests/test_stage3f3_postgres.py`, `tests/test_stage3h3/4/5_postgres.py` (offline skip; live DB `BLOCKED`) | `BLOCKED (Infra)` |
+| **REQ-ADR-010** | `ADR-010` (Channel-agnostic runtime) | `src/core/session.py`, `src/core/text_agent.py`, `src/core/conversational_execution.py` | `tests/test_stage3h2_conversational_execution.py`, `tests/test_livekit_browser_voice.py` | `PASS (Offline)` |
+| **REQ-ADR-012** | `ADR-012` (Workload segregation) | `src/core/livekit_worker.py`, `src/core/media_worker.py`, `src/web/server.py` | `tests/test_stage3g2_media_worker.py`, `tests/test_stage3h1_agent_to_media.py` | `PASS (Offline)` |
+| **REQ-ADR-014** | `ADR-014` (Exotel WSS & telecom compliance) | `src/telephony/exotel_adapter.py`, `exotel_stream_handler.py`, `compliance.py` | `tests/test_exotel_adapter.py`, `tests/test_exotel_voice_stream.py`, `tests/test_telecom_compliance.py` | `PASS (Offline)` |
+| **REQ-ADR-015** | `ADR-015` (Planning budget cap) | `src/voice_engine/qualification_guardrails.py`, `openrouter_accounting.py` | `tests/test_speech_providers.py`, `tests/test_stage3f1_hardening.py` | `PASS (Offline)` |
+| **REQ-ADR-016 / 020** | `ADR-016`, `ADR-020`, `DEC-002`, `DEC-004` (AES-256-GCM + OCI KMS) | `src/core/kms.py`, `src/core/security.py`, `src/core/config_recovery.py` | `tests/test_security_remediation.py`, `tests/test_stage3i2_config_recovery.py` (live OCI `BLOCKED`) | `BLOCKED (Infra)` |
+| **REQ-ADR-021 / 022** | `ADR-021`, `ADR-022` (Runtime/Maint/Migration DB separation & principal approvals) | `src/core/db_config.py`, `src/core/maintenance_runner.py`, `src/core/role_provisioning.py` | `tests/test_security_remediation.py`, `tests/test_postgres_isolation_guard.py` (`22 passed` w/ Stage 3K) | `PASS (Offline; Independent Review Required)` |
+| **REQ-DEC-001 / 006** | `DEC-001`, `DEC-006` (FastAPI/Uvicorn ASGI + internal `:9090` metrics) | `src/web/server.py`, `src/core/observability.py` | `tests/test_phase2d_observability.py`, `tests/test_stage3h5_control_plane_ui.py` | `PASS (Offline)` |
+| **REQ-DEC-003** | `DEC-003` (Keycloak OIDC `RS256` + Redis JTI revocation) | `src/core/auth.py` | `tests/test_security_remediation.py`; live OIDC/Redis `BLOCKED` in `external_acceptance.py` | `BLOCKED (Infra)` |
+| **REQ-DEC-007** | `DEC-007` (Python 3.12 runtime compatibility) | `requirements.txt`, `poc/voice-agent/pyproject.toml` | `TOML_OK`, exact pins restored (`commit b52bfbe`); Python 3.12 runtime compatibility **`UNVERIFIED`** (`A1=NO`) | `BLOCKED (A1=NO)` |
+| **REQ-PG-DESTRUCTIVE-GUARD** | Stage 3L.2+ (Destructive-test opt-in & scratch marker) | `src/core/db_config.py`, `src/core/external_acceptance.py`, all 6 `*postgres*` test files | `tests/test_postgres_isolation_guard.py` (`NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1` + fake-conn marker check) | `PASS (Offline; Independent Review Required)` |
+| **REQ-RM-P1** | `roadmap.md` Phase 1 (Architecture & Governance) | `README.md`, `LICENSE`, `SECURITY.md`, `CHANGELOG.md`, `docs/architecture/*` | Repo files verified on disk | `PASS` |
+| **REQ-RM-P2** | `roadmap.md` Phase 2 (Day-1 Docker/PG/n8n/Caddy stack) | `poc/voice-agent/docker/*` | Static manifests present; live stack startup `BLOCKED` | `BLOCKED (Infra)` |
+| **REQ-RM-P3** | `roadmap.md` Phase 3 (AI Engine, Model Manager, Memory) | `src/core/model_manager.py`, `mem0_adapter.py` | `tests/test_mem0_integration.py`, `tests/test_stage3h4_real_agent_execution.py` (offline/mocked) | `PASS (Offline)` |
+| **REQ-RM-P4-VOICE** | `roadmap.md` Phase 4 (Voice & Telephony) | `src/core/livekit_agent.py`, `src/telephony/*`, `src/speech/*` | `tests/test_phase2a_livekit_runtime.py`, `tests/test_livekit_browser_voice.py`, `tests/test_twilio_*.py`; live SFU `BLOCKED` | `BLOCKED (Infra)` |
+| **REQ-RM-P5** | `roadmap.md` Phase 5 (Agent Ecosystem & MCP Layer) | `src/core/agent_library.py`, `src/tools/mcp_bridge.py`, `agent_reach_adapter.py` | `tests/test_mcp_tools.py`, `tests/test_stage3d14_2_mcp_discovery_isolation.py`, `tests/test_stage3h10_stabilization.py` | `PASS (Offline)` |
+| **REQ-RM-P6** | `roadmap.md` Phase 6 (Reliability, Recovery & HITL) | `src/core/config_recovery.py`, `src/core/external_acceptance.py`, `src/telephony/circuit_breaker.py` | `tests/test_phase2c_fault_injection.py`, `tests/test_stage3i2/4/5_*.py`, `tests/test_stage3k_external_acceptance.py` | `PASS (Offline)` |
+| **REQ-RM-P7** | `roadmap.md` Phase 7 (Dashboard, Hardening & Release) | `src/web/*`, `docs/*` | `tests/test_stage3f5_frontend.py`, `tests/test_stage3f6_e2e_journeys.py`; live soak/external acceptance `BLOCKED` | `BLOCKED (Infra)` |
 
 ---
 
-## 2. Deferred Items (Require Explicit Approval to Implement)
-- **Phase 4 WhatsApp Business Cloud API:** Planned in `docs/architecture/roadmap.md`; deferred.
-- **Phase 6 Autonomous Production Patching:** Deferred behind human cryptographic approval gates (`ADR-008`).
-- **Docker / OCI / Hetzner Provisioning & Live Compose Stack:** `infra/terraform/*.tf` and `poc/voice-agent/docker/docker-compose.yml` exist as declarative templates; execution requires explicit infrastructure authorization.
+## 2. Deferred Items (Require Explicit Approval)
+- **Phase 4 WhatsApp Business Cloud API:** Planned in `docs/architecture/roadmap.md`; not implemented.
+- **Phase 6 Autonomous Production Patching:** Deferred behind human cryptographic approval gates (`ADR-007`).
+- **Live Cloud Provisioning & Paid Provider Smoke Calls:** Blocked on operator authorization (`--allow-paid-provider-calls`, Terraform/Docker execution).
+
+---
+
+## 3. Operator Procedure: Ephemeral Scratch Database Marker
+Before running any Postgres acceptance tests (`NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1` against `127.0.0.1:5433/nexus_integration_test`), an operator must create the marker table and row on the ephemeral scratch database (tests never create it):
+```sql
+CREATE TABLE IF NOT EXISTS nexus_scratch_marker (
+    marker_key TEXT PRIMARY KEY,
+    marker_value TEXT NOT NULL
+);
+INSERT INTO nexus_scratch_marker (marker_key, marker_value)
+VALUES ('isolated_integration_test', 'NEXUS_EPHEMERAL_SCRATCH_DB')
+ON CONFLICT (marker_key) DO UPDATE SET marker_value = EXCLUDED.marker_value;
+GRANT SELECT ON nexus_scratch_marker TO nexus_app, nexus_maintenance;
+```

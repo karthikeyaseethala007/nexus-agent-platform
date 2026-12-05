@@ -57,7 +57,10 @@ def pg_repos() -> Tuple[PostgresModelRepository, PostgresModelRepository]:
     if psycopg is None:
         pytest.skip("psycopg is not installed.")
     app_url, maint_url = _get_test_urls()
+    from src.core.db_config import assert_scratch_db_marker_on_connection
     app_repo = PostgresModelRepository(app_url, master_kek=_EPHEMERAL_TEST_KEK)
+    with app_repo._get_connection() as conn:
+        assert_scratch_db_marker_on_connection(conn)
     maint_repo = PostgresModelRepository.for_maintenance_only(maint_url)
     assert app_repo.health_check() is True
     try:

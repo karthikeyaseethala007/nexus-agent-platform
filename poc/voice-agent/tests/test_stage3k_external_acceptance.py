@@ -213,6 +213,7 @@ def test_postgres_acceptance_passes_only_validated_test_urls(monkeypatch):
 
     monkeypatch.setattr("src.core.external_acceptance._run_pytest_files", _fake_run_pytest)
     env = {
+        "NEXUS_ALLOW_DESTRUCTIVE_TEST_DB": "1",
         "NEXUS_DB_TEST_URL": "postgresql://nexus_app:TestSecret6@127.0.0.1:5433/nexus_integration_test",
         "NEXUS_DB_TEST_MAINT_URL": "postgresql://nexus_maintenance:TestSecret7@127.0.0.1:5433/nexus_integration_test",
         "NEXUS_DB_RUNTIME_URL": "postgresql://nexus_app:ProdSecret8@10.0.0.5:5432/nexus_telephony",

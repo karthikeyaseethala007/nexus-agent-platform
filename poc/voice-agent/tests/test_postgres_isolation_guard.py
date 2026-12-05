@@ -18,7 +18,12 @@ from pathlib import Path
 
 import pytest
 
-from src.core.db_config import RuntimeDatabaseIdentityError, assert_isolated_test_db_url
+from src.core.db_config import (
+    SCRATCH_MARKER_VALUE,
+    RuntimeDatabaseIdentityError,
+    assert_isolated_test_db_url,
+    assert_scratch_db_marker_on_connection,
+)
 from src.core.external_acceptance import AcceptanceStatus, run_acceptance_harness
 
 
@@ -55,7 +60,10 @@ def test_normalizes_ipv6_and_loopback_aliases_for_collision_detection():
             assert_isolated_test_db_url(
                 alias,
                 label="NEXUS_DB_TEST_URL",
-                env={"NEXUS_DB_RUNTIME_URL": "postgresql://nexus_app:ProdSec@127.0.0.1:5433/nexus_integration_test"},
+                env={
+                    "NEXUS_ALLOW_DESTRUCTIVE_TEST_DB": "1",
+                    "NEXUS_DB_RUNTIME_URL": "postgresql://nexus_app:ProdSec@127.0.0.1:5433/nexus_integration_test",
+                },
             )
         assert "Secret3" not in str(exc_info.value)
         assert "ProdSec" not in str(exc_info.value)
@@ -83,6 +91,7 @@ def test_blocks_pg_env_vars_in_harness_and_guard():
         ("PGSERVICE", "prod"),
     ):
         env = {
+            "NEXUS_ALLOW_DESTRUCTIVE_TEST_DB": "1",
             "NEXUS_DB_TEST_URL": "postgresql://nexus_app:Secret5@127.0.0.1:5433/nexus_integration_test",
             "NEXUS_DB_TEST_MAINT_URL": "postgresql://nexus_maintenance:Secret6@127.0.0.1:5433/nexus_integration_test",
             pg_var: pg_val,
@@ -120,3 +129,63 @@ def test_all_six_postgres_test_files_enforce_isolated_guard():
     for fname in pg_files:
         text = (tests_dir / fname).read_text(encoding="utf-8")
         assert "assert_isolated_test_db_url" in text, f"{fname} does not enforce assert_isolated_test_db_url"
+        assert "assert_scratch_db_marker_on_connection" in text, f"{fname} does not enforce assert_scratch_db_marker_on_connection"
+
+
+def test_requires_exact_destructive_opt_in_1():
+    base_url = "postgresql://nexus_app:Secret8@127.0.0.1:5433/nexus_integration_test"
+    for bad_val in (None, "", "true", "yes", "0", " 1 "):
+        env = {"NEXUS_DB_TEST_URL": base_url, "NEXUS_DB_TEST_MAINT_URL": base_url}
+        if bad_val is not None:
+            env["NEXUS_ALLOW_DESTRUCTIVE_TEST_DB"] = bad_val
+        with pytest.raises(RuntimeDatabaseIdentityError, match="NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1"):
+            assert_isolated_test_db_url(base_url, label="NEXUS_DB_TEST_URL", env=env)
+        report = run_acceptance_harness(groups=["postgres"], env=env)
+        assert report["exit_code"] == 2
+        assert report["groups"][0]["status"] == AcceptanceStatus.BLOCKED.value
+
+
+def test_scratch_marker_checked_with_fake_connections_never_created():
+    class _FakeCursor:
+        def __init__(self, mode: str, log: list[str]) -> None:
+            self.mode = mode
+            self.log = log
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql: str, params=None) -> None:
+            self.log.append(sql)
+            if self.mode == "missing_table":
+                raise RuntimeError('relation "nexus_scratch_marker" does not exist')
+
+        def fetchone(self):
+            if self.mode == "empty":
+                return None
+            if self.mode == "wrong_value":
+                return ("WRONG_VALUE",)
+            if self.mode == "valid":
+                return (SCRATCH_MARKER_VALUE,)
+            return None
+
+    class _FakeConn:
+        def __init__(self, mode: str) -> None:
+            self.mode = mode
+            self.queries: list[str] = []
+
+        def cursor(self):
+            return _FakeCursor(self.mode, self.queries)
+
+    for bad_mode in ("missing_table", "empty", "wrong_value"):
+        conn = _FakeConn(bad_mode)
+        with pytest.raises(RuntimeDatabaseIdentityError, match="nexus_scratch_marker"):
+            assert_scratch_db_marker_on_connection(conn)
+        assert all("CREATE" not in q.upper() and "INSERT" not in q.upper() for q in conn.queries)
+
+    good_conn = _FakeConn("valid")
+    assert_scratch_db_marker_on_connection(good_conn)
+    assert len(good_conn.queries) == 1
+    assert good_conn.queries[0].strip().upper().startswith("SELECT ")

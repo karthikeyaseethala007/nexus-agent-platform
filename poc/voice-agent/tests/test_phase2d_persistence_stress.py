@@ -26,7 +26,7 @@ try:
 except ImportError:
     PoolTimeout = Exception
 
-from src.core.db_config import assert_isolated_test_db_url
+from src.core.db_config import assert_isolated_test_db_url, assert_scratch_db_marker_on_connection
 
 def _runtime_pg_uri() -> str:
     raw = os.environ.get("NEXUS_DB_TEST_URL", "").strip()
@@ -89,6 +89,8 @@ def pg_repo():
         pytest.skip("psycopg is not installed")
     try:
         repo = PostgresTelephonyRepository(_runtime_pg_uri(), pool_min_size=2, pool_max_size=10)
+        with repo._connection() as conn:
+            assert_scratch_db_marker_on_connection(conn)
         yield repo
         repo.close()
     except Exception as e:

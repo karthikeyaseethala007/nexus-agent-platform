@@ -25,7 +25,7 @@ from src.telephony.persistence import (
     psycopg,
 )
 
-from src.core.db_config import assert_isolated_test_db_url
+from src.core.db_config import assert_isolated_test_db_url, assert_scratch_db_marker_on_connection
 
 def _runtime_pg_uri() -> str:
     raw = os.environ.get("NEXUS_DB_TEST_URL", "").strip()
@@ -47,13 +47,9 @@ def pg_repo():
         pytest.skip("psycopg is not installed in the virtual environment")
     runtime_uri = _runtime_pg_uri()
     migration_uri = _migration_pg_uri()
-    try:
-        repo = PostgresTelephonyRepository(runtime_uri)
-    except Exception as exc:
-        pytest.skip(f"Local PostgreSQL server not reachable at {runtime_uri}: {exc}")
-
-    # Clean test tables before suite using migration credentials
+    # Verify scratch marker on migration connection BEFORE any TRUNCATE or schema writes
     with psycopg.connect(migration_uri, autocommit=True) as conn:
+        assert_scratch_db_marker_on_connection(conn)
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -66,6 +62,10 @@ def pg_repo():
                 RESTART IDENTITY;
                 """
             )
+    try:
+        repo = PostgresTelephonyRepository(runtime_uri)
+    except Exception as exc:
+        pytest.skip(f"Local PostgreSQL server not reachable at {runtime_uri}: {exc}")
 
     return repo
 
