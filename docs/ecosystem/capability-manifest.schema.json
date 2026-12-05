@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexus-agent.internal/schemas/capability-manifest.schema.json",
+  "title": "NexusCapabilityManifest",
+  "description": "Declarative manifest schema defining an approved tool, skill, or service integration in the Nexus Capability Registry.",
+  "type": "object",
+  "required": [
+    "capability_id",
+    "name",
+    "version",
+    "category",
+    "source",
+    "license",
+    "runtime",
+    "deployment_tier",
+    "tools_exposed",
+    "permissions",
+    "security_status"
+  ],
+  "properties": {
+    "capability_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "description": "Unique kebab-case identifier for the capability (e.g. 'blender-production-mcp')."
+    },
+    "name": {
+      "type": "string",
+      "description": "Human-readable name of the capability."
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version string (e.g. '1.2.0')."
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "research_and_knowledge",
+        "browser_and_computer_use",
+        "social_media_management",
+        "image_generation_and_editing",
+        "video_generation_and_editing",
+        "motion_graphics",
+        "blender_and_3d_production",
+        "interactive_3d_websites",
+        "voice_and_audio",
+        "ai_voice_agent",
+        "coding_and_software_development",
+        "document_generation",
+        "business_and_workflow_automation",
+        "communication_and_telephony",
+        "testing_and_debugging"
+      ],
+      "description": "One of the 14 Nexus core capability families."
+    },
+    "description": {
+      "type": "string",
+      "description": "Detailed explanation of what the capability provides."
+    },
+    "source": {
+      "type": "object",
+      "required": ["repository_url", "pinned_commit_sha"],
+      "properties": {
+        "repository_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "pinned_commit_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "upstream_author": {
+          "type": "string"
+        }
+      }
+    },
+    "license": {
+      "type": "object",
+      "required": ["spdx_identifier", "commercial_use_permitted"],
+      "properties": {
+        "spdx_identifier": {
+          "type": "string"
+        },
+        "commercial_use_permitted": {
+          "type": "boolean"
+        },
+        "special_terms": {
+          "type": "string"
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "required": ["engine", "os_support", "cpu_architectures"],
+      "properties": {
+        "engine": {
+          "type": "string",
+          "enum": ["python", "node", "docker", "mcp_server", "agent_skill", "binary"]
+        },
+        "os_support": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["linux", "darwin", "windows"] }
+        },
+        "cpu_architectures": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["arm64", "x86_64"] }
+        },
+        "required_packages": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "deployment_tier": {
+      "type": "string",
+      "enum": [
+        "A_developer_workstation_only",
+        "B_oracle_arm64_server_compatible",
+        "C_separate_worker_required",
+        "D_external_cloud_service_required",
+        "E_requires_paid_subscription_or_api",
+        "F_not_currently_suitable"
+      ],
+      "description": "Operational deployment classification tier."
+    },
+    "required_resources": {
+      "type": "object",
+      "properties": {
+        "min_ram_mb": { "type": "integer" },
+        "min_ocpu": { "type": "number" },
+        "gpu_required": { "type": "boolean", "default": false },
+        "disk_space_mb": { "type": "integer" }
+      }
+    },
+    "tools_exposed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["tool_name", "description", "input_schema"],
+        "properties": {
+          "tool_name": { "type": "string" },
+          "description": { "type": "string" },
+          "input_schema": { "type": "object" },
+          "is_destructive": { "type": "boolean", "default": false },
+          "requires_human_approval": { "type": "boolean", "default": false },
+          "risk_level": {
+            "type": "string",
+            "enum": ["read_only", "idempotent_modification", "destructive_financial"],
+            "default": "read_only"
+          },
+          "requires_out_of_band_auth": {
+            "type": "boolean",
+            "default": false,
+            "description": "True if tool requires SMS OTP or human supervisor approval before execution during voice calls."
+          }
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "required": ["filesystem_access", "network_access", "shell_execution"],
+      "properties": {
+        "filesystem_access": {
+          "type": "string",
+          "enum": ["none", "read_only_workspace", "read_write_workspace", "full_host"]
+        },
+        "network_access": {
+          "type": "string",
+          "enum": ["none", "loopback_only", "restricted_whitelisted_domains", "unrestricted_internet"]
+        },
+        "whitelisted_domains": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "shell_execution": { "type": "boolean", "default": false },
+        "telephony_outbound_calling": {
+          "type": "boolean",
+          "default": false,
+          "description": "True if capability is authorized to place outbound PSTN phone calls."
+        },
+        "telephony_call_recording": {
+          "type": "boolean",
+          "default": false,
+          "description": "True if capability manages or records audio streams."
+        },
+        "voice_consent_required": {
+          "type": "boolean",
+          "default": true,
+          "description": "True if mandatory legal recording disclosure must precede session."
+        },
+        "required_credentials": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "security_status": {
+      "type": "object",
+      "required": ["skillspector_score", "skillspector_severity", "status"],
+      "properties": {
+        "skillspector_score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "skillspector_severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL", "NOT_APPLICABLE"] },
+        "status": { "type": "string", "enum": ["approved", "conditionally_approved", "blocked", "under_review"] },
+        "audit_notes": { "type": "string" }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "properties": {
+        "installation_procedure": { "type": "string" },
+        "health_check_command": { "type": "string" },
+        "uninstallation_procedure": { "type": "string" }
+      }
+    }
+  }
+}
+

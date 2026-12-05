@@ -2,15 +2,32 @@
 
 ## 1. Executive Summary
 
-**Nexus Agent Platform** is an enterprise-grade, self-hosted AI Agent Platform engineered around **n8n Community Edition** as its workflow orchestration spine. The platform enables organizations to design, run, monitor, and continuously improve autonomous and semi-autonomous AI agents across diverse communication channels (Telegram, WhatsApp, voice/telephony) and AI providers (OpenAI, Anthropic Claude, Google Gemini, OpenRouter, and optional local Ollama models).
+**Nexus Agent Platform** is an enterprise-grade, multi-tenant AI Agent Platform engineered around **n8n Community Edition** as its workflow orchestration spine and **LiveKit** as its real-time conversational media transport. The platform empowers both **personal users** and **business organizations** to run, monitor, and scale autonomous AI agents across diverse communication channels (Web Chat, Browser Voice, Telegram, WhatsApp Business, and PSTN Telephony via Twilio and Exotel) and leading foundation models (Anthropic Claude, OpenAI, Google Gemini, OpenRouter).
 
-Nexus is intentionally designed as an **extension and integration platform** built around n8n. It does **not** fork, replace, or rewrite n8n. Instead, it complements n8n by providing:
-1. A **Centralized AI Model Manager** for dynamic model routing, fallback cascades, cost tracking, and logical capability tier abstraction.
-2. A **Persistent Memory Architecture** combining relational session tracking with semantic vector search via PostgreSQL and `pgvector`.
-3. A **Model Context Protocol (MCP) Integration Layer** providing secure, sandboxed, and auditable tool access.
-4. A **Controlled Agent Registry** facilitating modular agent templates and bounded inter-agent delegation.
-5. A **Reliability and Self-Healing Engine** (Phase 6 design) with a strict human-in-the-loop gate for automated failure analysis and controlled recovery.
-6. A standalone **Operational Dashboard** (Phase 7) for monitoring, metrics, and approval handling.
+Nexus operates as an **extension and integration platform** around n8n without forking or modifying n8n core code. The target platform is architected across **five bounded logical tiers**:
+1. **Layer A: Control Plane:** Identity, authentication, multi-tenant RBAC, Agent Registry, Model Manager, Credential Vault, and usage accounting.
+2. **Layer B: Communication Layer:** Ingress gateways normalizing Web Chat, Browser Voice, Telegram, WhatsApp, Twilio, and Exotel into a single runtime contract.
+3. **Layer C: Execution & Media Layer:** Real-time WebRTC media routing via LiveKit SFU, Python voice agent workers, background batch workers, and sandboxed browser automation workers.
+4. **Layer D: Platform Services:** Shared Model Manager, Memory Service (pgvector), Knowledge Service, MCP Tool Hub, n8n integration bridge, and Human-in-the-Loop (HITL) approval gates.
+5. **Layer E: Data & Persistence Layer:** PostgreSQL 16 with `pgvector` as the durable relational and vector foundation; Redis 7 strictly as an ephemeral cache and lock coordinator.
+
+For comprehensive architectural specifications, refer to:
+- [Consolidated Target Architecture](consolidated-target-architecture.md)
+- [Multi-Tenant Data Model & Schema](multi-tenant-data-model.md)
+- [Tenant Isolation & RBAC Specification](tenant-isolation-rbac.md)
+- [Unified Agent Runtime API Design](unified-runtime-api.md)
+- [Infrastructure Topology & Hardware Placement](infrastructure-topology.md)
+- [Network & Firewall Matrix](network-firewall-matrix.md)
+- [Resource Sizing & Capacity Model](resource-capacity-model.md)
+- [PostgreSQL Connection Budget & Pool Architecture](database-connection-budget.md)
+- [Provider Integration Matrix](provider-integration-matrix.md)
+- [Comprehensive Cost & Capacity Model](cost-model.md)
+- [Voice Agent PoC Integration Map](voice-poc-integration-map.md)
+- [STRIDE Threat Model & Security Boundaries](threat-model.md)
+- [Reliability, Failover & Disaster Recovery Design](reliability-disaster-recovery.md)
+- [Architectural Decision Records (ADRs)](technology-decisions.md)
+- [Phase 3A.2 Validation Report](phase-3a-2-validation-report.md)
+- [Phase 3A.2.1 Remediation Report](phase-3a-2-1-remediation-report.md)
 
 ---
 
