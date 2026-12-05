@@ -1,0 +1,32 @@
+# ==============================================================================
+# LiveKit SFU Server — Production / Local Hardened Config (NO --dev mode)
+# Keys must match LIVEKIT_API_KEY and LIVEKIT_API_SECRET environment variables.
+# ==============================================================================
+
+port: 7880
+bind_addresses:
+  - "0.0.0.0"
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  use_external_ip: false
+
+redis:
+  address: redis:6379
+  password: "${NEXUS_REDIS_PASSWORD}"
+  db: 0
+
+logging:
+  level: info
+  json: true
+
+room:
+  auto_create: false
+  empty_timeout: 120
+  departure_timeout: 20
+
+# Keys populated from environment / secret mount; never hardcode devkey/secret here
+keys:
+  "${LIVEKIT_API_KEY}": "${LIVEKIT_API_SECRET}"

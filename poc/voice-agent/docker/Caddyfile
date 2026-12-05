@@ -1,0 +1,59 @@
+# ==============================================================================
+# Nexus Agent Platform — Caddy TLS Edge Reverse Proxy Configuration
+# Enforces TLS 1.3, security headers, trusted forwarding, and /metrics denial.
+# ==============================================================================
+
+{
+    admin off
+    servers {
+        protocols h1 h2
+    }
+}
+
+{$NEXUS_PUBLIC_DOMAIN:localhost} {
+    tls {
+        protocols tls1.3
+    }
+
+    log {
+        output stderr
+        format filter {
+            wrap json
+            fields {
+                request>uri query {
+                    replace token REDACTED
+                    replace stream_token REDACTED
+                    replace access_token REDACTED
+                }
+            }
+        }
+    }
+
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Explicitly deny Prometheus metrics scraping on public ingress (DEC-006)
+    @blocked_metrics {
+        path /metrics /metrics/*
+    }
+    respond @blocked_metrics 403
+
+    # LiveKit WebSocket signaling route
+    @livekit_rtc {
+        path /rtc* /twirp/*
+    }
+    reverse_proxy @livekit_rtc livekit-server:7880
+
+    # Control-plane API, Twilio/Exotel webhooks, and media WebSockets
+    reverse_proxy nexus-control-plane:8080 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Host {host}
+        header_up X-Forwarded-Port {server_port}
+        header_up X-Real-IP {remote_host}
+    }
+}

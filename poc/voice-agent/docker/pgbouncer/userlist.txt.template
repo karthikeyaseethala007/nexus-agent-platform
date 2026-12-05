@@ -1,0 +1,3 @@
+# Populate with SCRAM-SHA-256 verifiers at deploy time from Secret Manager (NEVER commit real hashes):
+# "nexus_app" "SCRAM-SHA-256$<iterations>:<salt>$<stored_key>:<server_key>"
+# "nexus_maintenance" "SCRAM-SHA-256$<iterations>:<salt>$<stored_key>:<server_key>"

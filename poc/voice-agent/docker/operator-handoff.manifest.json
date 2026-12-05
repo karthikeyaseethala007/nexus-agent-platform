@@ -1,0 +1,125 @@
+{
+  "manifest_version": "1.0",
+  "deployment_identity": {
+    "environment": "<INJECT_NEXUS_ENV>",
+    "service_name": "Nexus Agent Platform",
+    "livekit_agent_name": "nexus-voice-worker"
+  },
+  "oci": {
+    "region": "ap-hyderabad-1",
+    "auth_mode": "instance_principal",
+    "tenancy_ocid": "<INJECT_OCI_TENANCY_OCID>",
+    "compartment_ocid": "<INJECT_OCI_COMPARTMENT_OCID>",
+    "vault_display_name": "nexus-kms-vault",
+    "vault_ocid": "<INJECT_NEXUS_OCI_VAULT_ID>",
+    "kms_backend": "oci_vault",
+    "kms_key_display_name": "nexus-master-root-kek",
+    "kms_key_ocid": "<INJECT_NEXUS_OCI_KMS_KEY_ID>",
+    "kms_crypto_endpoint": "<INJECT_NEXUS_OCI_KMS_CRYPTO_ENDPOINT>",
+    "kms_mgmt_endpoint": "<INJECT_NEXUS_OCI_KMS_MGMT_ENDPOINT>",
+    "dynamic_group": "nexus-control-plane-dg",
+    "required_iam_permissions": [
+      "Allow dynamic-group nexus-control-plane-dg to use key-delegate in compartment id <compartment_ocid>",
+      "Allow dynamic-group nexus-control-plane-dg to use keys in compartment id <compartment_ocid> where target.key.id = '<kms_key_ocid>'",
+      "Allow dynamic-group nexus-control-plane-dg to read secret-bundles in compartment id <compartment_ocid> where target.vault.id = '<vault_ocid>'",
+      "Allow dynamic-group nexus-control-plane-dg to read vaults in compartment id <compartment_ocid>"
+    ]
+  },
+  "oidc": {
+    "issuer": "<INJECT_NEXUS_OIDC_ISSUER>",
+    "jwks_url": "<INJECT_NEXUS_OIDC_JWKS_URL>",
+    "audience": "nexus-api",
+    "tenant_claim": "tenant_id",
+    "allowed_algorithms": [
+      "RS256"
+    ]
+  },
+  "database_roles": {
+    "runtime": {
+      "env_var": "NEXUS_DB_RUNTIME_URL",
+      "db_role": "nexus_app",
+      "vault_secret_ref": "<INJECT_OCI_SECRET_NEXUS_DB_RUNTIME_URL>",
+      "storage": "oci_vault_only",
+      "allowed_processes": [
+        "control_plane",
+        "worker"
+      ]
+    },
+    "maintenance": {
+      "env_var": "NEXUS_DB_MAINTENANCE_URL",
+      "db_role": "nexus_maintenance",
+      "vault_secret_ref": "<INJECT_OCI_SECRET_NEXUS_DB_MAINTENANCE_URL>",
+      "storage": "oci_vault_only",
+      "allowed_processes": [
+        "maintenance"
+      ]
+    },
+    "migration": {
+      "env_var": "NEXUS_DB_MIGRATION_URL",
+      "db_role": "nexus_admin",
+      "vault_secret_ref": "<INJECT_OCI_SECRET_NEXUS_DB_MIGRATION_URL>",
+      "storage": "oci_vault_only",
+      "out_of_band_only": true,
+      "allowed_processes": [
+        "migration"
+      ]
+    }
+  },
+  "secret_references": {
+    "NEXUS_REDIS_URL": {
+      "required_in_strict": true,
+      "vault_secret_ref": "<INJECT_OCI_SECRET_NEXUS_REDIS_URL>",
+      "storage": "oci_vault_only"
+    },
+    "NEXUS_STREAM_TOKEN_SECRET": {
+      "required_in_strict": true,
+      "vault_secret_ref": "<INJECT_OCI_SECRET_NEXUS_STREAM_TOKEN_SECRET>",
+      "storage": "oci_vault_only"
+    },
+    "NEXUS_METRICS_AUTH_TOKEN": {
+      "required_in_strict": true,
+      "vault_secret_ref": "<INJECT_OCI_SECRET_NEXUS_METRICS_AUTH_TOKEN>",
+      "storage": "oci_vault_only"
+    },
+    "central_openrouter_credential": {
+      "storage": "postgresql_kms_encrypted",
+      "tenant_id": "__nexus_central__",
+      "provider": "openrouter",
+      "bootstrap_env_var": "NEXUS_BOOTSTRAP_OPENROUTER_CENTRAL_API_KEY"
+    }
+  },
+  "livekit": {
+    "enabled": true,
+    "url": "<INJECT_LIVEKIT_URL>",
+    "api_key_secret_ref": "<INJECT_OCI_SECRET_LIVEKIT_API_KEY>",
+    "api_secret_secret_ref": "<INJECT_OCI_SECRET_LIVEKIT_API_SECRET>",
+    "storage": "oci_vault_only"
+  },
+  "optional_providers": {
+    "DEEPGRAM_API_KEY": {
+      "required_in_strict": false,
+      "vault_secret_ref": null,
+      "storage": "oci_vault_only"
+    },
+    "CARTESIA_API_KEY": {
+      "required_in_strict": false,
+      "vault_secret_ref": null,
+      "storage": "oci_vault_only"
+    },
+    "ELEVENLABS_API_KEY": {
+      "required_in_strict": false,
+      "vault_secret_ref": null,
+      "storage": "oci_vault_only"
+    },
+    "GH_TOKEN": {
+      "required_in_strict": false,
+      "vault_secret_ref": null,
+      "storage": "oci_vault_only"
+    },
+    "OPENAI_API_KEY": {
+      "required_in_strict": false,
+      "vault_secret_ref": null,
+      "storage": "oci_vault_only"
+    }
+  }
+}
