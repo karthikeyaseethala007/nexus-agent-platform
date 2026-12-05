@@ -1,0 +1,81 @@
+{
+  "environment": "development_isolated",
+  "agent": {
+    "agent_id": "nexus-voice-poc-01",
+    "tenant_id": "tenant-sandbox-001",
+    "name": "Nexus Support Assistant",
+    "system_prompt": "You are a helpful, concise AI voice assistant for Nexus Agent Platform. Keep responses under 2 sentences suitable for real-time speech.",
+    "disclosure_message": "Hello, I am the Nexus AI voice assistant. This call is conducted by artificial intelligence and may be recorded for training and quality purposes. How can I help you today?"
+  },
+  "speech": {
+    "stt_provider": "mock",
+    "tts_provider": "mock",
+    "deepgram": {
+      "model": "nova-3",
+      "conversational_model": "flux-general-multi",
+      "language": "en",
+      "punctuate": true,
+      "endpointing_ms": 300,
+      "api_key_env": "DEEPGRAM_API_KEY"
+    },
+    "cartesia": {
+      "model_id": "sonic-3.6",
+      "voice_id": "a0e99841-438c-4a64-b679-ae501e7d6091",
+      "sample_rate": 24000,
+      "encoding": "pcm_s16le",
+      "api_key_env": "CARTESIA_API_KEY"
+    },
+    "elevenlabs": {
+      "model_id": "eleven_flash_v2_5",
+      "voice_id": "21m00Tcm4TlvDq8ikWAM",
+      "api_key_env": "ELEVENLABS_API_KEY"
+    }
+  },
+  "telephony": {
+    "default_carrier": "twilio",
+    "circuit_breaker": {
+      "failure_threshold": 3,
+      "recovery_timeout_seconds": 60
+    },
+    "twilio": {
+      "account_sid_env": "TWILIO_ACCOUNT_SID",
+      "auth_token_env": "TWILIO_AUTH_TOKEN",
+      "webhook_url": "https://voice.nexus-agent.internal/api/v1/telephony/twilio/incoming",
+      "stream_url": "wss://voice.nexus-agent.internal/ws/twilio/media"
+    },
+    "exotel": {
+      "api_key_env": "EXOTEL_API_KEY",
+      "api_token_env": "EXOTEL_API_TOKEN",
+      "subdomain_env": "EXOTEL_SUBDOMAIN",
+      "callback_url": "https://voice.nexus-agent.internal/api/v1/telephony/exotel/callback"
+    }
+  },
+  "tools": {
+    "enabled_tools": ["get_store_hours", "check_appointment", "request_reschedule"],
+    "acoustic_filler_threshold_ms": 400,
+    "acoustic_filler_phrase": "Looking that up for you right now..."
+  },
+  "n8n": {
+    "webhook_url": "http://localhost:5678/webhook/test-voice-action",
+    "timeout_seconds": 2.0,
+    "max_retries": 2
+  },
+  "security": {
+    "ai_identity_disclosure_mandatory": true,
+    "enforce_recording_consent": true,
+    "pii_redaction_enabled": true,
+    "max_call_duration_seconds": 900,
+    "max_concurrent_calls": 5,
+    "allowed_calling_hours": {
+      "start_hour": 9,
+      "end_hour": 21
+    },
+    "blocked_destination_patterns": [
+      "^\\+?1?900",
+      "^\\+?1?976",
+      "^\\+?1?809\\d{7}",
+      "^\\+?881",
+      "^\\+?882"
+    ]
+  }
+}
