@@ -16,6 +16,7 @@ Desktop.ini
 .env
 .env.*
 !.env.example
+!poc/voice-agent/docker/.env.production.example
 *.pem
 *.key
 *.cert
