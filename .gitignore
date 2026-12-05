@@ -160,3 +160,6 @@ poc/voice-agent/benchmarks/*.csv
 poc/voice-agent/benchmarks/*.log
 poc/voice-agent/phase-*-results/
 
+# Local IDE agent skill symlinks (machine-specific paths)
+.agents/
+
