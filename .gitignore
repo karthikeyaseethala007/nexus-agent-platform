@@ -85,6 +85,20 @@ backups/*.tar.gz
 backups/*.sql
 backups/*.dump
 
+# Local database artifacts (keep legitimate .sql schemas/migrations trackable)
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+
 # Logs and runtime artifacts
 logs/
 *.log
@@ -113,4 +127,35 @@ cert.pem
 .DS_Store
 *.orig
 *.rej
+
+# Terraform local state and variable files (keep .example templates trackable)
+*.tfstate
+*.tfstate.*
+.terraform/
+terraform.tfvars
+!terraform.tfvars.example
+
+# Local binaries, audio recordings, and release/remediation archive bundles
+poc/voice-agent/bin/
+*.wav
+*.pcm
+*.raw
+nexus-phase-*.zip
+poc/voice-agent/*.zip
+PHASE_3B_*.sha256
+nexus-phase-*-manifest.txt
+nexus_phase_3a_3_1_remediation_bundle.md
+
+# Local runtime dumps, tool caches, scan reports, benchmark/phase results & audit bundle
+dump.rdb
+.local/
+poc/voice-agent/.opt/
+gitleaks-report.json
+gitleaks-worktree-report.json
+gitleaks-triage-report.md
+poc/voice-agent-audit-bundle.zip
+poc/voice-agent/benchmarks/*.json
+poc/voice-agent/benchmarks/*.csv
+poc/voice-agent/benchmarks/*.log
+poc/voice-agent/phase-*-results/
 

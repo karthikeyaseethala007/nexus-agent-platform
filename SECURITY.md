@@ -9,14 +9,15 @@ The Nexus Agent Platform is designed around the principles of **Defense in Depth
 We take security issues seriously. If you discover a security vulnerability in this project:
 
 - **Do NOT create a public GitHub issue.**
-- Send a detailed disclosure email to: `security@nexus-agent.internal` (or submit a GitHub Private Vulnerability Report once configured).
-- Include:
-  - Description of the vulnerability.
-  - Proof-of-concept steps or payload.
-  - Affected components, services, or workflow templates.
-  - Assessment of potential impact.
+- **Do NOT publish exploitable details, proof-of-concept payloads, or unpatched attack paths** before coordinated remediation.
+- **Reporting Channel Status (Pending Owner Configuration):** A dedicated public security reporting email or GitHub Private Vulnerability Reporting / Security Advisory endpoint has not yet been configured by the project owner. Once hosted on GitHub with Private Vulnerability Reporting enabled, reporters should submit reports via the repository's **Security -> Advisories -> Report a vulnerability** tab. Until the project owner configures and publishes a dedicated reporting contact, do not send reports to any private or internal domain.
+- When a reporting channel is active, please include:
+  - Description of the vulnerability and affected component(s).
+  - Reproduction steps or proof-of-concept details (kept strictly confidential).
+  - Affected files, services, or configuration templates.
+  - Assessment of potential security impact and any known mitigations.
 
-You will receive an acknowledgment within 48 hours and regular updates until resolution.
+No specific response SLA, bug bounty program, or security team commitment is implied or guaranteed at this stage.
 
 ---
 

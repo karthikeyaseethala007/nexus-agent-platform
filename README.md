@@ -2,7 +2,7 @@
 
 > An advanced, self-hosted, multi-model AI Agent Platform built around n8n as its central workflow orchestration engine.
 
-[![License](https://img.shields.io/badge/License-Proposed%20(Pending%20Approval)-yellow.svg)](docs/architecture/technology-decisions.md#adr-000-open-source-project-license-selection-apache-20-vs-mit)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Architecture](https://img.shields.io/badge/Architecture-ARM64%20(Ampere%20A1)-brightgreen.svg)](#2-core-technologies--infrastructure)
 [![Status](https://img.shields.io/badge/Status-Phase%201%20Foundation-orange.svg)](docs/architecture/roadmap.md)
 
@@ -92,7 +92,7 @@ graph TD
 ```text
 nexus-agent-platform/
 ├── README.md                           # Project vision, architecture overview, quickstart
-├── LICENSE                             # License file (Pending project owner approval)
+├── LICENSE                             # Apache License 2.0
 ├── CONTRIBUTING.md                      # Engineering standards, conventions & PR process
 ├── SECURITY.md                         # Security policy, threat boundaries & disclosure
 ├── CHANGELOG.md                        # Version history & release notes
@@ -185,4 +185,4 @@ Detailed architecture specifications are maintained in the [`docs/architecture/`
 
 ## 7. License Governance
 
-The open-source license for the Nexus Agent Platform is currently **Proposed (Pending Approval)** between **Apache License 2.0** (recommended) and **MIT License**. See [ADR-000](docs/architecture/technology-decisions.md#adr-000-open-source-project-license-selection-apache-20-vs-mit) for detailed trade-offs and the explicit separation from n8n's Sustainable Use License.
+Nexus Agent Platform is licensed under the **Apache License 2.0** (see [`LICENSE`](LICENSE) and [ADR-000](docs/architecture/technology-decisions.md#adr-000-open-source-project-license-selection-apache-20-vs-mit)), approved by the project owner on 2026-11-28. See ADR-000 for the rationale and the explicit separation from n8n's Sustainable Use License.
