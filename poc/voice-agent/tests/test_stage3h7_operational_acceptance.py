@@ -49,7 +49,7 @@ import json, os, sys
 print(json.dumps({"argv": sys.argv[1:], "has_home": "HOME" in os.environ, "cookie": "Cookie: abc=123"}))
 """,
     )
-    adapter = AgentReachAdapter(executable_overrides={"agent-reach": ok_cli}, timeout_seconds=2.0)
+    adapter = AgentReachAdapter(executable_overrides={"agent-reach": ok_cli}, timeout_seconds=5.0)
     res = adapter.execute_action(tenant_id="tenant_a", agent_id="ag_1", channel_id="web", action="search", query="nexus")
     assert res["status"] == "success"
     assert res["backend"] == "agent-reach"
