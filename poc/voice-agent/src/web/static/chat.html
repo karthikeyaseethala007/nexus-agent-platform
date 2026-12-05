@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexus — Text-Agent Conversation</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/agents.css">
+  <link rel="stylesheet" href="/chat.css">
+</head>
+<body>
+  <main class="container chat-container">
+    <header class="agents-header">
+      <div>
+        <div class="badge">Nexus Text Runtime</div>
+        <h1>Text-Agent Conversations</h1>
+        <p class="subtitle">Persistent multi-turn conversations with authorized tool &amp; approval controls</p>
+      </div>
+      <div class="header-right">
+        <div class="identity-pill" id="identity-pill" aria-live="polite">
+          <span id="identity-status">Not authenticated</span>
+        </div>
+        <nav class="platform-nav" aria-label="Platform navigation">
+          <a href="/agents" class="nav-link">Agents</a>
+          <a href="/chat" class="nav-link active" aria-current="page">Conversations</a>
+          <a href="/ops" class="nav-link">Operations</a>
+          <a href="/" class="nav-link nav-link-muted">Voice Demo (Optional)</a>
+        </nav>
+      </div>
+    </header>
+
+    <section class="auth-card" aria-label="Authentication">
+      <div class="auth-row">
+        <div class="field-group grow">
+          <label for="bearer-token">Bearer JWT</label>
+          <input id="bearer-token" type="password" placeholder="Paste tenant-scoped Bearer JWT" autocomplete="off" />
+        </div>
+        <div class="auth-actions">
+          <button id="btn-connect" type="button" class="btn btn-primary">Connect</button>
+          <button id="btn-disconnect" type="button" class="btn btn-secondary" disabled>Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="feedback-banner" class="feedback-banner" role="alert" aria-live="polite" hidden></div>
+
+    <section class="panel session-bar" aria-label="Session Controls">
+      <div class="session-controls-grid">
+        <div class="field-group">
+          <label for="select-agent">Authorized Agent</label>
+          <select id="select-agent">
+            <option value="">-- Connect to load agents --</option>
+          </select>
+        </div>
+        <div class="session-btn-group">
+          <button id="btn-new-session" type="button" class="btn btn-primary" disabled>New Conversation</button>
+        </div>
+        <div class="field-group">
+          <label for="input-session-id">Continue Existing Session ID</label>
+          <input id="input-session-id" type="text" placeholder="e.g. ts-..." autocomplete="off" />
+        </div>
+        <div class="session-btn-group">
+          <button id="btn-load-session" type="button" class="btn btn-secondary" disabled>Load History</button>
+          <button id="btn-open-end" type="button" class="btn btn-danger" disabled>End Session</button>
+        </div>
+      </div>
+
+      <div class="session-meta-bar" id="session-meta-bar" aria-live="polite">
+        <span id="session-status-text">No active session. Start a new conversation or load an existing Session ID.</span>
+      </div>
+
+      <div id="end-confirm-box" class="revoke-box" role="dialog" aria-labelledby="end-dialog-title" hidden>
+        <h3 id="end-dialog-title">End Text Conversation?</h3>
+        <p>Ending this session prevents any further messages from being submitted to it.</p>
+        <div class="panel-actions">
+          <button id="btn-confirm-end" type="button" class="btn btn-danger">Confirm End Session</button>
+          <button id="btn-cancel-end" type="button" class="btn btn-secondary">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="chat-layout">
+      <aside class="panel chat-sessions" aria-label="Recent Conversations">
+        <div class="panel-header">
+          <h3>Conversations</h3>
+          <button id="btn-refresh-sessions" type="button" class="btn btn-secondary" disabled>Refresh</button>
+        </div>
+        <div id="sessions-list" class="sessions-list">
+          <div class="state-box">Connect to load recent conversations.</div>
+        </div>
+        <button id="btn-load-more-sessions" type="button" class="btn btn-secondary" hidden>Load More</button>
+      </aside>
+
+      <section class="panel chat-main" aria-label="Conversation History and Composer">
+        <div id="chat-messages" class="chat-messages" aria-live="polite">
+          <div class="state-box" id="chat-empty-state">Select an authorized agent and start a conversation.</div>
+        </div>
+
+        <div id="retry-bar" class="conflict-box" hidden>
+          <span id="retry-message">Request failed.</span>
+          <button id="btn-retry-turn" type="button" class="btn btn-warning">Retry Same Message (Idempotent)</button>
+        </div>
+
+        <form id="composer-form" class="composer-form" novalidate>
+          <label for="composer-input" class="sr-only">Message</label>
+          <textarea id="composer-input" rows="3" maxlength="32768" placeholder="Type a message (Enter to send, Shift+Enter for newline)..." disabled></textarea>
+          <div class="composer-actions">
+            <span id="composer-status" class="subtitle"></span>
+            <button id="btn-send" type="submit" class="btn btn-primary" disabled>Send</button>
+          </div>
+        </form>
+      </section>
+
+      <aside class="panel chat-tools" aria-label="Tool Executions and Approvals">
+        <div class="panel-header">
+          <h3>Tools &amp; Approvals</h3>
+          <button id="btn-refresh-approvals" type="button" class="btn btn-secondary" disabled>Refresh</button>
+        </div>
+        <div id="tools-list" class="tools-list">
+          <div class="state-box">No tool executions in this session yet.</div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/chat.js"></script>
+</body>
+</html>

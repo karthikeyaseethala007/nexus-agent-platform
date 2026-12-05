@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexus — Operations &amp; Observability</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/agents.css">
+  <link rel="stylesheet" href="/ops.css">
+</head>
+<body>
+  <main class="container ops-container">
+    <header class="agents-header">
+      <div>
+        <div class="badge">Nexus Observability</div>
+        <h1>Operations Overview</h1>
+        <p class="subtitle">Tenant-scoped runtime health, approvals, usage, and onboarding readiness</p>
+      </div>
+      <div class="header-right">
+        <div class="identity-pill" id="identity-pill" aria-live="polite">
+          <span id="identity-status">Not authenticated</span>
+        </div>
+        <nav class="platform-nav" aria-label="Platform navigation">
+          <a href="/agents" class="nav-link">Agents</a>
+          <a href="/chat" class="nav-link">Conversations</a>
+          <a href="/ops" class="nav-link active" aria-current="page">Operations</a>
+          <a href="/" class="nav-link nav-link-muted">Voice Demo (Optional)</a>
+        </nav>
+      </div>
+    </header>
+
+    <section class="auth-card" aria-label="Authentication">
+      <div class="auth-row">
+        <div class="field-group grow">
+          <label for="bearer-token">Bearer JWT</label>
+          <input id="bearer-token" type="password" placeholder="Paste tenant-scoped Bearer JWT" autocomplete="off" />
+        </div>
+        <div class="auth-actions">
+          <button id="btn-connect" type="button" class="btn btn-primary">Connect</button>
+          <button id="btn-refresh-ops" type="button" class="btn btn-secondary" disabled>Refresh</button>
+          <button id="btn-disconnect" type="button" class="btn btn-secondary" disabled>Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="feedback-banner" class="feedback-banner" role="alert" aria-live="polite" hidden></div>
+
+    <div id="ops-grid" class="ops-grid">
+      <section class="panel" aria-label="Control-Plane Health">
+        <h2>Control-Plane &amp; DB Health</h2>
+        <div id="ops-health" class="state-box">Connect with a valid Bearer JWT to load operational status.</div>
+      </section>
+
+      <section class="panel" aria-label="Agents and Sessions">
+        <h2>Agents &amp; Sessions</h2>
+        <div id="ops-agents-sessions" class="state-box">Connect to load agent and session counts.</div>
+      </section>
+
+      <section class="panel" aria-label="Tool Executions and Approvals">
+        <h2>Executions &amp; Approvals</h2>
+        <div id="ops-executions" class="state-box">Connect to load execution and approval status.</div>
+      </section>
+
+      <section class="panel" aria-label="Workers and Capacity">
+        <h2>Workers &amp; Capacity</h2>
+        <div id="ops-workers" class="state-box">Connect to load worker health.</div>
+      </section>
+
+      <section class="panel" aria-label="Model Usage and Cost">
+        <h2>Model Usage &amp; Recorded Cost</h2>
+        <div id="ops-usage" class="state-box">Connect with usage:read permission to load recorded usage.</div>
+      </section>
+
+      <section class="panel" aria-label="Tenant Onboarding Readiness">
+        <h2>Tenant Onboarding Readiness</h2>
+        <div id="ops-onboarding" class="state-box">Connect to inspect model and credential readiness.</div>
+      </section>
+
+      <section class="panel ops-wide" aria-label="Recent Operational Errors">
+        <h2>Recent Operational Errors &amp; UNKNOWN Executions</h2>
+        <div id="ops-errors" class="state-box">Connect to inspect recent operational errors.</div>
+      </section>
+
+      <section class="panel ops-wide" aria-label="Backup and Recovery Status">
+        <h2>Backup &amp; Recovery Status (Read-Only)</h2>
+        <div id="ops-backup" class="state-box">Connect to inspect backup and recovery visibility.</div>
+      </section>
+    </div>
+  </main>
+  <script src="/ops.js"></script>
+</body>
+</html>

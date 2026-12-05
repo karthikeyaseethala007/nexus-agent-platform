@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexus Agent Platform — Unified Console</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/platform.css">
+</head>
+<body class="platform-body">
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Nexus Navigation">
+      <div class="brand">
+        <span class="brand-mark">N</span>
+        <div>
+          <div class="brand-title">Nexus Platform</div>
+          <div class="brand-sub">Multi-Agent Control Plane</div>
+        </div>
+      </div>
+
+      <nav class="side-nav" id="side-nav">
+        <button class="side-link active" data-section="overview" type="button">1. Dashboard &amp; Overview</button>
+        <button class="side-link" data-section="agents" type="button">2. Agent Library &amp; Builder</button>
+        <button class="side-link" data-section="workspace" type="button">3. Chat &amp; Multi-Agent</button>
+        <button class="side-link" data-section="workflows" type="button">4. Workflows &amp; n8n</button>
+        <button class="side-link" data-section="voice" type="button">5. Voice &amp; Calls (Optional)</button>
+        <button class="side-link" data-section="media" type="button">6. Video &amp; Audio Studio</button>
+        <button class="side-link" data-section="assets" type="button">7. Media Assets &amp; History</button>
+        <button class="side-link" data-section="mcp" type="button">8. MCP &amp; Integrations</button>
+        <button class="side-link" data-section="approvals" type="button">9. Approvals &amp; Executions</button>
+        <button class="side-link" data-section="usage" type="button">10. Usage, Costs &amp; Health</button>
+        <button class="side-link" data-section="access" type="button">11. Tenant &amp; Access</button>
+      </nav>
+
+      <div class="side-footer">
+        <div class="legacy-links">
+          <a href="/agents">Agents UI</a>
+          <a href="/chat">Chat UI</a>
+          <a href="/ops">Ops UI</a>
+          <a href="/">Voice Demo</a>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-menu" class="btn btn-secondary mobile-only" type="button" aria-label="Toggle Menu">Menu</button>
+          <h1 id="section-title">Dashboard &amp; Platform Overview</h1>
+        </div>
+        <div class="topbar-auth">
+          <span id="principal-badge" class="pill-status muted">Disconnected</span>
+          <input id="jwt-input" type="password" placeholder="Tenant Bearer JWT" autocomplete="off" />
+          <button id="btn-auth-connect" class="btn btn-primary" type="button">Connect</button>
+          <button id="btn-auth-clear" class="btn btn-secondary" type="button" disabled>Clear</button>
+        </div>
+      </header>
+
+      <div id="global-alert" class="alert-banner" role="alert" hidden></div>
+
+      <main class="content-area">
+        <!-- 1. Dashboard & Overview -->
+        <section id="sec-overview" class="section active">
+          <div class="kpi-grid" id="overview-kpis">
+            <div class="card kpi"><span class="kpi-label">Control Plane</span><strong class="kpi-val" id="kpi-health">Connect JWT</strong></div>
+            <div class="card kpi"><span class="kpi-label">Active Agents</span><strong class="kpi-val" id="kpi-agents">—</strong></div>
+            <div class="card kpi"><span class="kpi-label">Pending Approvals</span><strong class="kpi-val" id="kpi-approvals">—</strong></div>
+            <div class="card kpi"><span class="kpi-label">Strict Mode</span><strong class="kpi-val" id="kpi-strict">—</strong></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>Platform Summary</h2>
+              <button class="btn btn-secondary btn-sm" id="btn-refresh-overview" type="button">Refresh</button>
+            </div>
+            <pre id="overview-json" class="code-box">Connect with a valid Bearer JWT to load /api/v1/ops/summary.</pre>
+          </div>
+        </section>
+
+        <!-- 2. Agent Library & Builder -->
+        <section id="sec-agents" class="section" hidden>
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <h2>Specialist Agent Library</h2>
+                <div class="row-actions">
+                  <input id="lib-search" type="search" placeholder="Search skills or category..." />
+                  <button id="btn-lib-search" class="btn btn-secondary btn-sm" type="button">Search</button>
+                </div>
+              </div>
+              <div id="lib-list" class="list-box">No library definitions loaded.</div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h2>Import / Build Specialist Definition</h2></div>
+              <form id="form-lib-import" class="stack-form">
+                <label>Agent ID <input id="imp-id" type="text" required placeholder="e.g. docs-researcher" /></label>
+                <label>Name <input id="imp-name" type="text" required placeholder="Docs Researcher" /></label>
+                <label>Category <input id="imp-cat" type="text" value="engineering" /></label>
+                <label>Approved Tools (comma-separated) <input id="imp-tools" type="text" placeholder="read_docs, search_kb" /></label>
+                <label>System Prompt <textarea id="imp-prompt" rows="3" required placeholder="You are a careful specialist..."></textarea></label>
+                <button class="btn btn-primary" type="submit">Import (Disabled by Default)</button>
+              </form>
+              <hr class="sep" />
+              <div class="card-head"><h3>Create / Edit Agent (Optimistic Concurrency)</h3></div>
+              <form id="form-agent-save" class="stack-form">
+                <input id="ag-edit-mode" type="hidden" value="create" />
+                <input id="ag-expected-version" type="hidden" value="" />
+                <label>Agent ID <input id="ag-id" type="text" required placeholder="e.g. support-agent-01" /></label>
+                <label>Name <input id="ag-name" type="text" required placeholder="Support Agent" /></label>
+                <label>Model ID <input id="ag-model" type="text" required value="openrouter/gpt-4o-mini" /></label>
+                <label>Credential Mode
+                  <select id="ag-cred-mode">
+                    <option value="CENTRAL">CENTRAL</option>
+                    <option value="TENANT">TENANT</option>
+                  </select>
+                </label>
+                <label>System Prompt <textarea id="ag-prompt" rows="2" required placeholder="You are a helpful Nexus agent."></textarea></label>
+                <div class="row-actions">
+                  <button class="btn btn-primary" type="submit">Save Agent</button>
+                  <button id="btn-ag-reset" class="btn btn-secondary" type="button">Reset Form</button>
+                </div>
+              </form>
+              <hr class="sep" />
+              <div class="card-head">
+                <h3>Registered Tenant Agents</h3>
+                <button id="btn-agents-refresh" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+              </div>
+              <div id="registered-agents-list" class="list-box">—</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Chat & Multi-Agent Workspace -->
+        <section id="sec-workspace" class="section" hidden>
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <h2>Text Session &amp; Chat</h2>
+                <a href="/chat" class="btn btn-secondary btn-sm">Open Full Chat</a>
+              </div>
+              <form id="form-chat-send" class="stack-form">
+                <label>Existing Sessions
+                  <div class="row-actions">
+                    <select id="chat-sessions-select" aria-label="Existing text sessions">
+                      <option value="">-- New Session --</option>
+                    </select>
+                    <button id="btn-chat-sessions-refresh" class="btn btn-secondary btn-sm" type="button">Load</button>
+                    <button id="btn-chat-history" class="btn btn-secondary btn-sm" type="button">History</button>
+                    <button id="btn-chat-end" class="btn btn-secondary btn-sm" type="button">End</button>
+                  </div>
+                </label>
+                <label>Agent ID <input id="chat-agent-id" type="text" required placeholder="parent-agent" /></label>
+                <label>Session ID (blank = create new) <input id="chat-session-id" type="text" placeholder="Optional existing session ID" /></label>
+                <label>Message <textarea id="chat-message" rows="3" required placeholder="Ask the agent..."></textarea></label>
+                <button class="btn btn-primary" type="submit">Send Turn</button>
+              </form>
+              <pre id="chat-output" class="code-box">No turn executed yet.</pre>
+              <hr class="sep" />
+              <div class="card-head"><h3>Task Plan &amp; Execution Runner</h3></div>
+              <div class="stack-form">
+                <label>Plan ID <input id="plan-id-input" type="text" placeholder="Auto-filled on Create Plan or paste plan_..." /></label>
+                <div class="row-actions">
+                  <button id="btn-chat-create-plan" class="btn btn-secondary btn-sm" type="button">Create Plan</button>
+                  <button id="btn-chat-inspect-plan" class="btn btn-secondary btn-sm" type="button">Inspect / Resume</button>
+                  <button id="btn-chat-approve-plan" class="btn btn-primary btn-sm" type="button">Approve</button>
+                  <button id="btn-chat-reject-plan" class="btn btn-secondary btn-sm" type="button">Reject</button>
+                  <button id="btn-chat-execute-plan" class="btn btn-primary btn-sm" type="button">Execute / Retry</button>
+                </div>
+              </div>
+              <div id="plan-status-summary" class="notice-info">No execution plan loaded.</div>
+              <pre id="plan-output" class="code-box">No execution plan loaded.</pre>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h2>Multi-Agent Delegation &amp; Workspace</h2></div>
+              <form id="form-delegate" class="stack-form">
+                <label>Parent Agent ID <input id="del-parent" type="text" required placeholder="parent-agent" /></label>
+                <label>Specialist Agent ID <input id="del-spec" type="text" required placeholder="specialist-agent" /></label>
+                <label>Task Prompt <textarea id="del-prompt" rows="2" required placeholder="Bounded specialist task..."></textarea></label>
+                <label class="inline-check"><input id="del-approved" type="checkbox" /> Human approval granted</label>
+                <div class="row-actions">
+                  <button class="btn btn-primary" type="submit">Delegate Task</button>
+                  <button id="btn-load-workspace" class="btn btn-secondary" type="button">Inspect Parent Workspace</button>
+                </div>
+              </form>
+              <pre id="delegate-output" class="code-box">No delegation executed yet.</pre>
+              <hr class="sep" />
+              <div class="card-head">
+                <h3>Memory Workspace (Mem0)</h3>
+                <button id="btn-mem-refresh" class="btn btn-secondary btn-sm" type="button">Search / List</button>
+              </div>
+              <div class="stack-form">
+                <label>Scope
+                  <select id="mem-scope">
+                    <option value="user">User Memory</option>
+                    <option value="agent">Agent Memory</option>
+                    <option value="session">Session Memory</option>
+                    <option value="tenant">Tenant Shared</option>
+                  </select>
+                </label>
+                <label>Search Query <input id="mem-query" type="text" placeholder="Optional semantic search query" /></label>
+                <label>Memory ID (for update/delete) <input id="mem-id-input" type="text" placeholder="mem_..." /></label>
+                <label>Content <textarea id="mem-content" rows="2" placeholder="Preference or fact to remember..."></textarea></label>
+                <div class="row-actions">
+                  <button id="btn-mem-add" class="btn btn-primary btn-sm" type="button">Add Memory</button>
+                  <button id="btn-mem-update" class="btn btn-secondary btn-sm" type="button">Update</button>
+                  <button id="btn-mem-delete" class="btn btn-secondary btn-sm" type="button">Delete</button>
+                </div>
+              </div>
+              <div id="mem-health-summary" class="notice-info">Mem0 backend: Connect JWT to inspect health.</div>
+              <pre id="mem-output" class="code-box">Connect JWT to inspect Mem0 workspace.</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Workflows & n8n -->
+        <section id="sec-workflows" class="section" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h2>Workflow Automation &amp; n8n Integration</h2>
+              <button id="btn-n8n-refresh" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+            </div>
+            <div class="notice-warn">Policy: n8n remains excluded from the controlled internal pilot pending legal review. Nexus preserves n8n as the workflow bridge rather than replacing it.</div>
+            <pre id="n8n-output" class="code-box">Connect JWT to inspect /api/v1/n8n/status.</pre>
+          </div>
+        </section>
+
+        <!-- 5. Voice & Calls -->
+        <section id="sec-voice" class="section" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h2>Voice-Agent Management &amp; Call Monitoring</h2>
+              <a href="/" class="btn btn-secondary btn-sm">Open LiveKit Voice Demo</a>
+            </div>
+            <div class="notice-info">Voice &amp; telephony remain optional, isolated, and disabled by default for text-only pilot deployments.</div>
+            <pre id="voice-output" class="code-box">Connect JWT to inspect /api/v1/voice/sessions and /api/v1/calls.</pre>
+          </div>
+        </section>
+
+        <!-- 6. Video & Audio Studio -->
+        <section id="sec-media" class="section" hidden>
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <h2>AI Video, Audio &amp; 3D Capabilities</h2>
+                <button id="btn-media-probe" class="btn btn-secondary btn-sm" type="button">Probe</button>
+              </div>
+              <div id="media-worker-badge" class="notice-info">Worker status: Connect JWT to inspect /api/v1/media/worker/status.</div>
+              <div id="media-caps-box" class="list-box">Connect JWT to probe /api/v1/media/capabilities.</div>
+              <hr class="sep" />
+              <div class="card-head"><h3>Media Projects</h3></div>
+              <div id="media-projects-list" class="list-box">No media projects loaded.</div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2>Queue Isolated Media Job</h2></div>
+              <form id="form-media-job" class="stack-form">
+                <label>Capability
+                  <select id="media-cap">
+                    <option value="text_to_video">Text-to-Video</option>
+                    <option value="image_to_video">Image-to-Video</option>
+                    <option value="script_to_video">Script-to-Video</option>
+                    <option value="video_render">AI Video Render</option>
+                    <option value="voiceover">Voiceover / TTS</option>
+                    <option value="transcription">Whisper Transcription</option>
+                    <option value="audio_process">Audio Processing (FFmpeg)</option>
+                    <option value="motion_graphics">Motion Graphics (HyperFrames)</option>
+                    <option value="three_d_scene">3D Scene Spec (Three.js)</option>
+                  </select>
+                </label>
+                <label>Title <input id="media-title" type="text" required placeholder="Product Launch Clip" /></label>
+                <label>Script / Prompt <textarea id="media-script" rows="3" required placeholder="Describe scenes, voiceover, or audio parameters..."></textarea></label>
+                <label class="inline-check"><input id="media-approved" type="checkbox" /> Pre-approved by operator</label>
+                <button class="btn btn-primary" type="submit">Submit Media Job</button>
+              </form>
+              <hr class="sep" />
+              <div class="card-head"><h3>Script-to-Video Project Composer</h3></div>
+              <form id="form-media-project" class="stack-form">
+                <label>Project Title <input id="mproj-title" type="text" required placeholder="Explainer Video" /></label>
+                <label>Script (one scene per line/paragraph) <textarea id="mproj-script" rows="3" required placeholder="Scene 1 narration&#10;Scene 2 narration"></textarea></label>
+                <label>Scene Visual Assets (comma-separated workspace paths) <input id="mproj-assets" type="text" placeholder="scene1.mp4, scene2.png" /></label>
+                <label>Visual Provider (optional if assets missing) <input id="mproj-vis-prov" type="text" placeholder="e.g. configured provider ID" /></label>
+                <label class="inline-check"><input id="mproj-gen-vo" type="checkbox" /> Generate voiceover via configured audio provider</label>
+                <button class="btn btn-secondary" type="submit">Create Project &amp; Queue Render</button>
+              </form>
+              <pre id="mproj-output" class="code-box">No media project created yet.</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. Media Assets & History -->
+        <section id="sec-assets" class="section" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h2>Media Jobs &amp; Asset Library</h2>
+              <div class="row-actions">
+                <input id="assets-search" type="search" placeholder="Search assets..." />
+                <button id="btn-assets-refresh" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+              </div>
+            </div>
+            <div id="media-jobs-list" class="list-box">Connect JWT to manage media jobs.</div>
+            <pre id="assets-output" class="code-box">Connect JWT to inspect /api/v1/media/jobs and /api/v1/media/assets.</pre>
+          </div>
+        </section>
+
+        <!-- 8. MCP & Integrations -->
+        <section id="sec-mcp" class="section" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h2>MCP Servers &amp; External Integrations</h2>
+              <button id="btn-mcp-refresh" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+            </div>
+            <pre id="mcp-output" class="code-box">Connect JWT to inspect /api/v1/mcp/servers.</pre>
+            <hr class="sep" />
+            <div class="card-head">
+              <h3>External Applications (Agent-Reach)</h3>
+              <button id="btn-ext-channels-refresh" class="btn btn-secondary btn-sm" type="button">Load Channels</button>
+            </div>
+            <div class="row-actions">
+              <input id="ext-channel-id" type="text" placeholder="Channel ID (e.g. web, github, youtube)" />
+              <button id="btn-ext-channel-enable" class="btn btn-primary btn-sm" type="button">Enable</button>
+              <button id="btn-ext-channel-disable" class="btn btn-secondary btn-sm" type="button">Disable</button>
+            </div>
+            <div id="ext-channels-summary" class="notice-info">Agent-Reach channels: Connect JWT to inspect installation &amp; health.</div>
+            <pre id="ext-channels-output" class="code-box">Connect JWT to inspect /api/v1/external/channels.</pre>
+          </div>
+        </section>
+
+        <!-- 9. Approvals & Execution History -->
+        <section id="sec-approvals" class="section" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h2>Pending Approvals &amp; Execution History</h2>
+              <div class="row-actions">
+                <select id="approvals-filter" aria-label="Execution status filter">
+                  <option value="PENDING_APPROVAL">Pending Approval</option>
+                  <option value="UNKNOWN">UNKNOWN (Reconciliation Required)</option>
+                  <option value="">All Executions</option>
+                </select>
+                <button id="btn-approvals-refresh" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+              </div>
+            </div>
+            <div id="approvals-list" class="list-box">Connect JWT to inspect /api/v1/approvals.</div>
+          </div>
+        </section>
+
+        <!-- 10. Usage, Costs & Health -->
+        <section id="sec-usage" class="section" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h2>Usage, Costs &amp; Monitoring</h2>
+              <button id="btn-usage-refresh" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+            </div>
+            <pre id="usage-output" class="code-box">Connect JWT to inspect /api/v1/usage.</pre>
+          </div>
+        </section>
+
+        <!-- 11. Tenant & Access -->
+        <section id="sec-access" class="section" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h2>Tenant, Principal &amp; Model Access</h2>
+              <button id="btn-access-refresh" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+            </div>
+            <pre id="access-output" class="code-box">Connect JWT to inspect /api/v1/runtime/whoami and /api/v1/models.</pre>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script src="/platform.js"></script>
+</body>
+</html>

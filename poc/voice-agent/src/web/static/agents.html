@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexus — Text-Agent Management Dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/agents.css">
+</head>
+<body>
+  <main class="container agents-container">
+    <header class="agents-header">
+      <div>
+        <div class="badge">Nexus Control Plane</div>
+        <h1>Text-Agent Management</h1>
+        <p class="subtitle">Tenant-scoped agent configuration, lifecycle, and audit controls</p>
+      </div>
+      <div class="header-right">
+        <div class="identity-pill" id="identity-pill" aria-live="polite">
+          <span id="identity-status">Not authenticated</span>
+        </div>
+        <nav class="platform-nav" aria-label="Platform navigation">
+          <a href="/platform" class="nav-link">Platform Console</a>
+          <a href="/agents" class="nav-link active" aria-current="page">Agents</a>
+          <a href="/chat" class="nav-link">Conversations</a>
+          <a href="/ops" class="nav-link">Operations</a>
+          <a href="/" class="nav-link nav-link-muted">Voice Demo (Optional)</a>
+        </nav>
+      </div>
+    </header>
+
+    <section class="auth-card" aria-label="Authentication">
+      <div class="auth-row">
+        <div class="field-group grow">
+          <label for="bearer-token">Bearer JWT</label>
+          <input id="bearer-token" type="password" placeholder="Paste tenant-scoped Bearer JWT" autocomplete="off" />
+        </div>
+        <div class="auth-actions">
+          <button id="btn-connect" type="button" class="btn btn-primary">Connect</button>
+          <button id="btn-disconnect" type="button" class="btn btn-secondary" disabled>Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="feedback-banner" class="feedback-banner" role="alert" aria-live="polite" hidden></div>
+
+    <nav class="view-nav" aria-label="Dashboard sections">
+      <button id="nav-list" type="button" class="nav-tab active" data-view="list">Agent List</button>
+      <button id="nav-create" type="button" class="nav-tab" data-view="create">Create Agent</button>
+      <button id="nav-detail" type="button" class="nav-tab" data-view="detail" hidden>Agent Details</button>
+    </nav>
+
+    <!-- View 1: Agent List -->
+    <section id="view-list" class="panel" aria-label="Agent List">
+      <div class="panel-header">
+        <h2>Configured Agents</h2>
+        <div class="panel-actions">
+          <button id="btn-refresh-list" type="button" class="btn btn-secondary">Refresh</button>
+          <button id="btn-go-create" type="button" class="btn btn-primary">+ New Agent</button>
+        </div>
+      </div>
+      <div id="list-state" class="state-box">Connect with a valid Bearer JWT to load tenant agents.</div>
+      <div id="agent-list-grid" class="agent-grid"></div>
+    </section>
+
+    <!-- View 2: Create / Edit Agent Form -->
+    <section id="view-form" class="panel" aria-label="Agent Configuration Form" hidden>
+      <div class="panel-header">
+        <h2 id="form-title">Create Text Agent</h2>
+        <button id="btn-cancel-form" type="button" class="btn btn-secondary">Back to List</button>
+      </div>
+      <form id="agent-form" novalidate>
+        <input type="hidden" id="form-mode" value="create" />
+        <input type="hidden" id="form-expected-version" value="" />
+
+        <div class="form-grid">
+          <div class="field-group">
+            <label for="field-agent-id">Agent ID <span class="req">*</span></label>
+            <input id="field-agent-id" type="text" required pattern="^[a-zA-Z0-9_\-]+$" maxlength="64" placeholder="e.g. support-text-01" />
+            <small>Alphanumeric, hyphens, and underscores only.</small>
+          </div>
+          <div class="field-group">
+            <label for="field-name">Name <span class="req">*</span></label>
+            <input id="field-name" type="text" required maxlength="128" placeholder="Order Support Agent" />
+          </div>
+          <div class="field-group full">
+            <label for="field-description">Description</label>
+            <input id="field-description" type="text" maxlength="1000" placeholder="Handles customer order status and refund requests" />
+          </div>
+          <div class="field-group">
+            <label for="field-model-id">Authorized Model <span class="req">*</span></label>
+            <select id="field-model-id" required>
+              <option value="">-- Connect to load tenant models --</option>
+            </select>
+            <small id="model-help">Populated from tenant model configuration (/api/v1/models).</small>
+          </div>
+          <div class="field-group">
+            <label for="field-credential-mode">Credential Mode <span class="req">*</span></label>
+            <select id="field-credential-mode" required>
+              <option value="CENTRAL">CENTRAL</option>
+              <option value="TENANT">TENANT</option>
+            </select>
+          </div>
+          <div class="field-group full">
+            <label for="field-system-prompt">System Instructions</label>
+            <textarea id="field-system-prompt" rows="4" maxlength="16000">You are a helpful Nexus AI assistant.</textarea>
+          </div>
+          <div class="field-group">
+            <label for="field-enabled-tools">Authorized MCP Tools (comma-separated)</label>
+            <input id="field-enabled-tools" type="text" placeholder="lookup_order, get_customer" />
+          </div>
+          <div class="field-group">
+            <label for="field-mcp-servers">Authorized MCP Servers (comma-separated)</label>
+            <input id="field-mcp-servers" type="text" placeholder="srv-orders" />
+          </div>
+          <div class="field-group">
+            <label for="field-n8n-workflows">Authorized n8n Workflows (comma-separated)</label>
+            <input id="field-n8n-workflows" type="text" placeholder="notify_crm, refund_customer" />
+          </div>
+          <div class="field-group">
+            <label for="field-n8n-webhook-url">n8n Webhook URL</label>
+            <input id="field-n8n-webhook-url" type="url" placeholder="https://n8n.example.com/webhook/agent" />
+          </div>
+          <div class="field-group full">
+            <label for="field-n8n-policies">n8n Approval Policies (JSON object)</label>
+            <textarea id="field-n8n-policies" rows="3" placeholder='{"refund_customer": {"enabled": true, "risk_level": "destructive_financial", "requires_human_approval": true}}'></textarea>
+          </div>
+          <div class="field-group checkbox-row" id="row-allow-disabled" hidden>
+            <label><input id="field-allow-disabled" type="checkbox" /> Allow updating disabled agent</label>
+          </div>
+        </div>
+
+        <div id="conflict-box" class="conflict-box" hidden>
+          <p id="conflict-message">Configuration conflict detected (HTTP 409).</p>
+          <button id="btn-reload-conflict" type="button" class="btn btn-warning">Reload Latest Server Version</button>
+        </div>
+
+        <div class="form-footer">
+          <button id="btn-save-agent" type="submit" class="btn btn-primary">Save Agent</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- View 3: Agent Details, Lifecycle, Status & Audit -->
+    <section id="view-detail" class="panel" aria-label="Agent Details" hidden>
+      <div class="panel-header">
+        <div>
+          <h2 id="detail-name">Agent</h2>
+          <p id="detail-subtitle" class="subtitle"></p>
+        </div>
+        <div class="panel-actions">
+          <button id="btn-edit-agent" type="button" class="btn btn-secondary">Edit Config</button>
+          <button id="btn-back-list" type="button" class="btn btn-secondary">Back to List</button>
+        </div>
+      </div>
+
+      <div id="detail-summary" class="detail-grid"></div>
+
+      <div class="lifecycle-bar" aria-label="Lifecycle Controls">
+        <button id="btn-enable" type="button" class="btn btn-primary">Enable</button>
+        <button id="btn-disable" type="button" class="btn btn-warning">Disable</button>
+        <button id="btn-open-revoke" type="button" class="btn btn-danger">Revoke Agent</button>
+        <button id="btn-refresh-detail" type="button" class="btn btn-secondary">Refresh Status &amp; Audit</button>
+      </div>
+
+      <div id="revoke-confirm-box" class="revoke-box" role="dialog" aria-labelledby="revoke-dialog-title" hidden>
+        <h3 id="revoke-dialog-title">Confirm Irreversible Agent Revocation</h3>
+        <p>Revoking permanently disables this agent and blocks all active and future sessions. Type the Agent ID (<strong id="revoke-expected-id"></strong>) to confirm:</p>
+        <div class="form-grid">
+          <div class="field-group">
+            <label for="revoke-confirm-input">Confirm Agent ID</label>
+            <input id="revoke-confirm-input" type="text" autocomplete="off" />
+          </div>
+          <div class="field-group">
+            <label for="revoke-reason-input">Revocation Reason</label>
+            <input id="revoke-reason-input" type="text" value="Revoked by tenant administrator" maxlength="512" />
+          </div>
+        </div>
+        <div class="panel-actions">
+          <button id="btn-confirm-revoke" type="button" class="btn btn-danger">Confirm Revoke</button>
+          <button id="btn-cancel-revoke" type="button" class="btn btn-secondary">Cancel</button>
+        </div>
+      </div>
+
+      <div class="subpanel">
+        <h3>Runtime Status</h3>
+        <pre id="detail-status-box" class="code-box">Loading...</pre>
+      </div>
+
+      <div class="subpanel">
+        <h3>Audit History</h3>
+        <div id="detail-audit-list" class="audit-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/agents.js"></script>
+</body>
+</html>

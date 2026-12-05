@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexus Voice Agent — LiveKit WebRTC Audio Client</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Official LiveKit Client WebRTC SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.6.0/dist/livekit-client.umd.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge">Nexus Agent Platform</div>
+      <h1>AI Voice Agent — LiveKit WebRTC</h1>
+      <p class="subtitle">Real-Time Browser Audio Capture &amp; Playout via LiveKit Agents Runtime</p>
+    </header>
+
+    <div id="error-banner" class="error-banner" style="display: none;"></div>
+
+    <div class="status-panel">
+      <div class="status-indicator">
+        <span class="status-dot" id="status-dot"></span>
+        <span class="status-text" id="status-text">Disconnected (Ready)</span>
+      </div>
+      <div class="session-meta">
+        <span>Room: <strong id="session-room">nexus-voice-demo</strong></span>
+        <span>Framework: <strong>LiveKit Agents (v1.8)</strong></span>
+        <span>VAD: <strong id="speech-mode">Silero ONNX</strong></span>
+      </div>
+    </div>
+
+    <div class="controls-card">
+      <div class="auth-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.5rem; margin-bottom: 0.75rem;">
+        <input id="auth-token" type="password" placeholder="Bearer JWT (required)" autocomplete="off" style="padding: 0.45rem; border-radius: 6px; border: 1px solid #374151; background: #111827; color: #f9fafb;" />
+        <input id="tenant-id" type="text" placeholder="Tenant ID" autocomplete="off" style="padding: 0.45rem; border-radius: 6px; border: 1px solid #374151; background: #111827; color: #f9fafb;" />
+        <input id="agent-id" type="text" placeholder="Agent ID" autocomplete="off" style="padding: 0.45rem; border-radius: 6px; border: 1px solid #374151; background: #111827; color: #f9fafb;" />
+        <input id="session-id" type="text" placeholder="Session ID (optional)" autocomplete="off" style="padding: 0.45rem; border-radius: 6px; border: 1px solid #374151; background: #111827; color: #f9fafb;" />
+      </div>
+      <div class="button-group">
+        <button id="btn-connect" class="btn btn-primary">Start Live Audio Call</button>
+        <button id="btn-mute" class="btn btn-secondary" disabled>Mute Mic</button>
+        <button id="btn-bargein" class="btn btn-warning" disabled>Interrupt Agent</button>
+        <button id="btn-disconnect" class="btn btn-danger" disabled>End Call</button>
+      </div>
+
+      <div class="sample-utterances">
+        <label>Microphone &amp; Turn Test Actions:</label>
+        <div class="pill-group">
+          <button class="pill" data-prompt="What are your store hours today?">"What are your store hours?"</button>
+          <button class="pill" data-prompt="Can you check my appointment APPT-101?">"Check appointment APPT-101"</button>
+          <button class="pill" data-prompt="My credit card is 4242 4242 4242 4242 and email is alice@example.com">"PII Redaction Test"</button>
+          <button class="pill" data-prompt="Stop recording this call please">"Consent Opt-Out Test"</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="visualizer-card">
+      <label style="font-size: 0.8rem; color: var(--text-muted); display: block; margin-bottom: 0.5rem;">Live Audio Visualizer (Web Audio AnalyserNode):</label>
+      <canvas id="waveform-canvas" width="600" height="80"></canvas>
+    </div>
+
+    <div class="transcript-card">
+      <h3>Live Conversation &amp; Data Channel Log</h3>
+      <div class="transcript-feed" id="transcript-feed">
+        <div class="system-message">Click 'Start Live Audio Call' to connect to LiveKit WebRTC room.</div>
+      </div>
+    </div>
+
+    <div id="audio-container" style="display: none;"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
