@@ -1697,11 +1697,11 @@ class PostgresTelephonyRepository(BaseTelephonyRepository):
         Requires dedicated nexus_maintenance credentials. Cleanses state on exit via RESET ALL.
         """
         maint_conn = maintenance_conninfo or self.maintenance_conninfo or get_maintenance_db_url(required=True)
-        is_destructive_test = os.environ.get("NEXUS_ALLOW_DESTRUCTIVE_TEST_DB") == "1"
-        if is_destructive_test:
-            from src.core.db_config import assert_isolated_test_db_url, assert_scratch_db_marker_on_connection
+        from src.core.db_config import assert_scratch_db_marker_on_connection, validate_test_db_url_if_destructive
 
-            maint_conn = assert_isolated_test_db_url(maint_conn, label="NEXUS_DB_TEST_MAINT_URL")
+        maint_conn, is_destructive_test = validate_test_db_url_if_destructive(
+            maint_conn, label="NEXUS_DB_TEST_MAINT_URL"
+        )
         logger.info(f"AUDIT: Entering privileged service context for '{service_name}'")
         try:
             conn = psycopg.connect(maint_conn, autocommit=False, row_factory=dict_row)

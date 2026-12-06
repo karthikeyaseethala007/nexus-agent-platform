@@ -877,6 +877,11 @@ class PostgresModelRepository:
         Requires dedicated nexus_maintenance credentials. Cleanses session state on exit via RESET ALL.
         """
         maint_uri = maintenance_uri or self.maintenance_pg_uri or get_maintenance_db_url(required=True)
+        from src.core.db_config import assert_scratch_db_marker_on_connection, validate_test_db_url_if_destructive
+
+        maint_uri, is_destructive_test = validate_test_db_url_if_destructive(
+            maint_uri, label="NEXUS_DB_TEST_MAINT_URL"
+        )
         logger.info(f"AUDIT: Entering privileged maintenance context for '{service_name}'")
         try:
             conn = psycopg.connect(maint_uri, autocommit=False)
@@ -886,6 +891,8 @@ class PostgresModelRepository:
                 f"{redact_exception_message(exc)}"
             ) from exc
         try:
+            if is_destructive_test:
+                assert_scratch_db_marker_on_connection(conn)
             verify_maintenance_identity(conn)
             with conn.transaction():
                 with conn.cursor(row_factory=dict_row) as cur:

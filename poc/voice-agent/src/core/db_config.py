@@ -444,3 +444,19 @@ def assert_scratch_db_marker_on_connection(conn: Any) -> None:
             f"SAFETY ABORT: Target database lacks verified '{SCRATCH_MARKER_TABLE}' row "
             f"('{SCRATCH_MARKER_KEY}'); refusing destructive test operations."
         )
+
+
+def validate_test_db_url_if_destructive(
+    conn_str: str,
+    *,
+    label: str = "NEXUS_DB_TEST_MAINT_URL",
+    env: Optional[Mapping[str, str]] = None,
+) -> Tuple[str, bool]:
+    """
+    When NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1 is active, enforces isolated scratch-DB
+    target validation before connecting; otherwise returns (conn_str, False).
+    """
+    source_env = env if env is not None else os.environ
+    if source_env.get(DESTRUCTIVE_TEST_OPT_IN_ENV) == "1":
+        return assert_isolated_test_db_url(conn_str, label=label, env=source_env), True
+    return conn_str, False
