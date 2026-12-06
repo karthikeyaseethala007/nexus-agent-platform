@@ -47,31 +47,43 @@ def _migration_pg_uri() -> str:
     return assert_isolated_test_db_url(raw, label="NEXUS_DB_TEST_MAINT_URL")
 
 
+def _test_admin_pg_uri() -> str | None:
+    raw = os.environ.get("NEXUS_DB_TEST_ADMIN_URL", "").strip()
+    if not raw:
+        return None
+    return assert_isolated_test_db_url(raw, label="NEXUS_DB_TEST_ADMIN_URL")
+
+
 @pytest.fixture(scope="module")
 def pg_repo():
     if psycopg is None:
         pytest.skip("psycopg is not installed in the virtual environment")
     runtime_uri = _runtime_pg_uri()
-    migration_uri = _migration_pg_uri()
-    # Verify scratch marker on migration connection BEFORE any TRUNCATE or schema writes
-    with psycopg.connect(migration_uri, autocommit=True) as conn:
+    maint_uri = _migration_pg_uri()
+    admin_uri = _test_admin_pg_uri()
+    # Verify scratch marker on maintenance connection
+    with psycopg.connect(maint_uri, autocommit=True) as conn:
         assert_scratch_db_marker_on_connection(conn)
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                TRUNCATE TABLE 
-                    telephony_recipient_locks, 
-                    telephony_idempotency_records, 
-                    telephony_webhook_events, 
-                    telephony_call_sessions, 
-                    telephony_tenant_credentials 
-                RESTART IDENTITY;
-                """
-            )
+    # Optional scratch-only admin TRUNCATE when NEXUS_DB_TEST_ADMIN_URL is explicitly supplied
+    if admin_uri:
+        with psycopg.connect(admin_uri, autocommit=True) as aconn:
+            assert_scratch_db_marker_on_connection(aconn)
+            with aconn.cursor() as cur:
+                cur.execute(
+                    """
+                    TRUNCATE TABLE 
+                        telephony_recipient_locks, 
+                        telephony_idempotency_records, 
+                        telephony_webhook_events, 
+                        telephony_call_sessions, 
+                        telephony_tenant_credentials 
+                    RESTART IDENTITY;
+                    """
+                )
     try:
         with psycopg.connect(runtime_uri, autocommit=True) as rconn:
             assert_scratch_db_marker_on_connection(rconn)
-        repo = PostgresTelephonyRepository(runtime_uri)
+        repo = PostgresTelephonyRepository(runtime_uri, maintenance_conninfo=maint_uri)
     except DatabaseIdentityError:
         raise
     except Exception as exc:

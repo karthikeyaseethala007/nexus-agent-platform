@@ -37,12 +37,6 @@ def _assert_test_mode_allowed() -> None:
 
 def pytest_configure(config: Any) -> None:
     _assert_test_mode_allowed()
-    os.environ.setdefault("NEXUS_DB_RUNTIME_URL", "host=127.0.0.1 port=5433 user=nexus_app dbname=nexus_telephony")
-    os.environ.setdefault("NEXUS_DB_MIGRATION_URL", "host=127.0.0.1 port=5433 user=nexus_admin dbname=nexus_telephony")
-    os.environ.setdefault(
-        "NEXUS_DB_MAINTENANCE_URL",
-        "host=127.0.0.1 port=5433 user=nexus_maintenance dbname=nexus_telephony",
-    )
     os.environ.setdefault("NEXUS_JWT_SIGNING_KEY", _EPHEMERAL_VOICE_TEST_JWT_KEY)
 
 

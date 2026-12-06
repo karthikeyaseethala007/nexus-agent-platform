@@ -40,11 +40,18 @@ def _runtime_pg_uri() -> str:
     return assert_isolated_test_db_url(raw, label="NEXUS_DB_TEST_URL")
 
 
-def _verified_scratch_uri(uri: str | None = None) -> str:
-    target = assert_isolated_test_db_url(uri if uri is not None else _runtime_pg_uri(), label="NEXUS_DB_TEST_URL")
+def _verified_scratch_uri(uri: str | None = None, label: str = "NEXUS_DB_TEST_URL") -> str:
+    target = assert_isolated_test_db_url(uri if uri is not None else _runtime_pg_uri(), label=label)
     with psycopg.connect(target, autocommit=True) as conn:
         assert_scratch_db_marker_on_connection(conn)
     return target
+
+
+def _maint_pg_uri() -> str:
+    raw = os.environ.get("NEXUS_DB_TEST_MAINT_URL", "").strip()
+    if not raw:
+        pytest.skip("NEXUS_DB_TEST_MAINT_URL not configured for isolated scratch PostgreSQL.")
+    return _verified_scratch_uri(raw, label="NEXUS_DB_TEST_MAINT_URL")
 
 
 # Top-level helper functions for multi-process execution (must be pickleable)
@@ -104,11 +111,12 @@ def pg_repo():
     if psycopg is None:
         pytest.skip("psycopg is not installed")
     uri = _runtime_pg_uri()
+    maint_uri = _maint_pg_uri()
     try:
         # Verify scratch marker on a raw connection BEFORE PostgresTelephonyRepository runs init_schema
         with psycopg.connect(uri, autocommit=True) as conn:
             assert_scratch_db_marker_on_connection(conn)
-        repo = PostgresTelephonyRepository(uri, pool_min_size=2, pool_max_size=10)
+        repo = PostgresTelephonyRepository(uri, pool_min_size=2, pool_max_size=10, maintenance_conninfo=maint_uri)
         yield repo
         repo.close()
     except DatabaseIdentityError:

@@ -313,3 +313,91 @@ def test_run_postgres_acceptance_scrubs_pgpassfile_and_pgoptions(monkeypatch, tm
                 cwd=tmp_path,
                 env={**env_with_extras, pg_var: "/tmp/leak"},
             )
+
+    # Verify NEXUS_DB_TEST_ADMIN_URL is scrubbed from subprocess env if present
+    captured_env.clear()
+    ea._run_postgres_acceptance(
+        ["tests/test_stage3f3_postgres.py"],
+        cwd=tmp_path,
+        env={**env_with_extras, "NEXUS_DB_TEST_ADMIN_URL": base_url},
+    )
+    assert "NEXUS_DB_TEST_ADMIN_URL" not in captured_env
+
+
+def test_privileged_service_context_enforces_guard_and_marker_offline(monkeypatch):
+    from src.telephony.persistence import PostgresTelephonyRepository
+    import src.telephony.persistence as tp
+
+    base_app = "postgresql://nexus_app:AppPass1@127.0.0.1:5433/nexus_integration_test"
+    base_maint = "postgresql://nexus_maintenance:MaintPass1@127.0.0.1:5433/nexus_integration_test"
+    bad_maint = "postgresql://nexus_maintenance:MaintPass1@127.0.0.1:5433/nexus_telephony"
+
+    monkeypatch.setenv("NEXUS_ALLOW_DESTRUCTIVE_TEST_DB", "1")
+    repo = PostgresTelephonyRepository.__new__(PostgresTelephonyRepository)
+    repo.conninfo = base_app
+    repo.maintenance_conninfo = bad_maint
+
+    # 1. Wrong DB name (e.g. nexus_telephony) is refused BEFORE psycopg.connect is called
+    connect_calls = []
+    monkeypatch.setattr(tp.psycopg, "connect", lambda *a, **kw: connect_calls.append(a))
+    with pytest.raises(RuntimeDatabaseIdentityError, match="nexus_integration_test"):
+        with repo.privileged_service_context("test_svc"):
+            pass
+    assert connect_calls == []
+
+    # 2. Valid scratch URL but missing marker on fake connection fails closed
+    class _FakeCursor:
+        def __init__(self, marker_ok: bool) -> None:
+            self.marker_ok = marker_ok
+            self.step = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql: str, params=None) -> None:
+            if "nexus_scratch_marker" in sql and not self.marker_ok:
+                raise RuntimeError('relation "nexus_scratch_marker" does not exist')
+
+        def fetchone(self):
+            return (SCRATCH_MARKER_VALUE,) if self.marker_ok else None
+
+    class _FakeConn:
+        def __init__(self, marker_ok: bool) -> None:
+            self.marker_ok = marker_ok
+
+        def cursor(self):
+            return _FakeCursor(self.marker_ok)
+
+        def transaction(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(tp.psycopg, "connect", lambda *a, **kw: _FakeConn(marker_ok=False))
+    with pytest.raises(RuntimeDatabaseIdentityError, match="nexus_scratch_marker"):
+        with repo.privileged_service_context("test_svc", maintenance_conninfo=base_maint):
+            pass
+
+    # 3. Valid scratch URL + valid marker reaches verify_maintenance_identity
+    monkeypatch.setattr(tp.psycopg, "connect", lambda *a, **kw: _FakeConn(marker_ok=True))
+    identity_checked = []
+    monkeypatch.setattr(tp, "verify_maintenance_identity", lambda c: identity_checked.append(True))
+    with repo.privileged_service_context("test_svc", maintenance_conninfo=base_maint) as cur:
+        assert cur is not None
+    assert identity_checked == [True]
