@@ -48,11 +48,20 @@ def test_repo(request):
         print(f"[test_phase2c_fault_injection] backend=sqlite ({reason})")
         return SqliteTelephonyRepository(":memory:")
     test_url = assert_isolated_test_db_url(raw_test_url, label="NEXUS_DB_TEST_URL")
+    raw_maint_url = os.environ.get("NEXUS_DB_TEST_MAINT_URL", "").strip()
+    maint_url = (
+        assert_isolated_test_db_url(raw_maint_url, label="NEXUS_DB_TEST_MAINT_URL")
+        if raw_maint_url
+        else None
+    )
     try:
         with psycopg.connect(test_url, autocommit=True) as conn:
             assert_scratch_db_marker_on_connection(conn)
+        if maint_url:
+            with psycopg.connect(maint_url, autocommit=True) as mconn:
+                assert_scratch_db_marker_on_connection(mconn)
         print("[test_phase2c_fault_injection] backend=postgres (verified scratch DB)")
-        return PostgresTelephonyRepository(test_url)
+        return PostgresTelephonyRepository(test_url, maintenance_conninfo=maint_url)
     except DatabaseIdentityError:
         raise
     except Exception as exc:
