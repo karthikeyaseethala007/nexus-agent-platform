@@ -1,7 +1,7 @@
 # Nexus Agent Platform — Remaining Work & Requirements Matrix
 
 **Last Verified:** 2026-12-05  
-**Offline Baseline (`.venv`, Python 3.14.6):** `237 passed, 7 skipped in 11.02s` (`--ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py`) + `24 passed in 0.14s` (`test_postgres_isolation_guard.py` + `test_stage3k_external_acceptance.py`).  
+**Offline Baseline (`.venv`, Python 3.14.6):** `237 passed, 7 skipped in 13.19s` (`--ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py`) + `28 passed in 0.25s` (`test_postgres_isolation_guard.py` + `test_stage3k_external_acceptance.py`).  
 **Python 3.12 Dependency Compatibility:** **`UNVERIFIED`** (`BLOCKED` — `A1=NO`).
 
 ## 0. Summary Counts by Status
