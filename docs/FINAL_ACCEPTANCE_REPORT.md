@@ -10,12 +10,14 @@
 
 | Area | Command & Interpreter | Exit Code | Counts & Exclusions | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Offline Baseline** | `cd poc/voice-agent && .venv/bin/pytest tests/ --ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py -q --tb=short` (Python `3.14.6`) | `0` | `246 passed, 7 skipped in 11.41s` (excludes `*postgres*` & `test_live_sfu_integration.py`; 7 skips in `test_phase2d_persistence_stress.py`) | `PASS` |
-| **Postgres Safeguard & Stage 3K** | `cd poc/voice-agent && .venv/bin/pytest tests/test_postgres_isolation_guard.py tests/test_stage3k_external_acceptance.py -v` (Python `3.14.6`) | `0` | `22 passed in 0.16s` (9 isolation/opt-in/fake-conn marker tests + 13 Stage 3K tests; zero DB connections) | `PASS` |
+| **Offline Baseline** | `cd poc/voice-agent && .venv/bin/pytest tests/ --ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py -q --tb=short` (Python `3.14.6`) | `0` | `237 passed, 7 skipped in 11.02s` (excludes `*postgres*`, `test_live_sfu_integration.py`, and `test_harness2.py`; 7 skips in `test_phase2d_persistence_stress.py`) | `PASS` |
+| **Postgres Safeguard & Stage 3K** | `cd poc/voice-agent && .venv/bin/pytest tests/test_postgres_isolation_guard.py tests/test_stage3k_external_acceptance.py -v` (Python `3.14.6`) | `0` | `24 passed in 0.14s` (11 isolation/opt-in/fake-conn marker tests + 13 Stage 3K tests; zero DB connections) | `PASS` |
 | **Postgres 6-File Connection Block** | In-process `psycopg.connect` block across all 6 `*postgres*` / stress test files | `0` | `34 skipped in 1.04s` (`0` connection attempts) | `PASS` |
 | **Dependency Manifests** | `poc/voice-agent/.venv/bin/python -c "import tomllib; tomllib.load(open('poc/voice-agent/pyproject.toml','rb')); print('TOML_OK')"` | `0` | `TOML_OK`; exact pins restored (`mem0ai==2.2.1`, `feedparser==6.0.14`, `yt-dlp==2026.8.19`); Python 3.12 compatibility `UNVERIFIED` | `PASS (Pins) / UNVERIFIED (3.12)` |
 | **External Acceptance (`--prerequisites-only`)** | `cd poc/voice-agent && .venv/bin/python -m src.core.external_acceptance --prerequisites-only` (Python `3.14.6`) | `2` | `BLOCKED: 7, PASS: 0, FAIL: 0, NOT_RUN: 0` | `BLOCKED` |
 | **Python 3.12 Verification** | Not run (`A1` blank = `NO`) | `—` | Blocked on `A1=YES` authorization; Python 3.12 dependency compatibility is **`UNVERIFIED`** | `BLOCKED` |
+
+> **Requirements Matrix (`docs/REMAINING_WORK.md`):** `27` tracked rows (`3` `PASS`, `11` `PASS (Offline)`, `2` `PASS (Offline; Independent Review Required)`, `10` `BLOCKED (Infra)`, `1` `BLOCKED (A1=NO)`) + `3` `DEFERRED` items (`30` total). Review package: `docs/POSTGRES_SECURITY_REVIEW_PACKAGE.md`.
 
 ---
 

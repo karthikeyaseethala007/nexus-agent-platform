@@ -1,8 +1,18 @@
 # Nexus Agent Platform — Remaining Work & Requirements Matrix
 
 **Last Verified:** 2026-12-05  
-**Offline Baseline (`.venv`, Python 3.14.6):** `246 passed, 7 skipped in 11.41s` (`--ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py`) + `22 passed in 0.16s` (`test_postgres_isolation_guard.py` + `test_stage3k_external_acceptance.py`).  
+**Offline Baseline (`.venv`, Python 3.14.6):** `237 passed, 7 skipped in 11.02s` (`--ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py`) + `24 passed in 0.14s` (`test_postgres_isolation_guard.py` + `test_stage3k_external_acceptance.py`).  
 **Python 3.12 Dependency Compatibility:** **`UNVERIFIED`** (`BLOCKED` — `A1=NO`).
+
+## 0. Summary Counts by Status
+- **Section 1 Tracked Requirement Rows (`27` total):**
+  - `PASS`: **`3`** (`REQ-ADR-000`, `REQ-ADR-001`, `REQ-RM-P1`)
+  - `PASS (Offline)`: **`11`** (`REQ-ADR-006`, `007`, `008`, `010`, `012`, `014`, `015`, `REQ-DEC-001/006`, `REQ-RM-P3`, `P5`, `P6`)
+  - `PASS (Offline; Independent Review Required)`: **`2`** (`REQ-ADR-021/022`, `REQ-PG-DESTRUCTIVE-GUARD`)
+  - `BLOCKED (Infra)`: **`10`** (`REQ-ADR-002/013`, `003/011/017`, `004`, `005/018`, `009/019`, `016/020`, `REQ-DEC-003`, `REQ-RM-P2`, `P4-VOICE`, `P7`)
+  - `BLOCKED (A1=NO)`: **`1`** (`REQ-DEC-007`)
+- **Section 2 Deferred Items:** **`3`** (Phase 4 WhatsApp Business Cloud API, Phase 6 autonomous production patching, live cloud provisioning & paid provider smoke calls)
+- **Combined Total:** `16` passing/offline-verified, `11` blocked, `3` deferred (`30` items).
 
 ---
 
@@ -29,7 +39,7 @@
 | **REQ-DEC-001 / 006** | `DEC-001`, `DEC-006` (FastAPI/Uvicorn ASGI + internal `:9090` metrics) | `src/web/server.py`, `src/core/observability.py` | `tests/test_phase2d_observability.py`, `tests/test_stage3h5_control_plane_ui.py` | `PASS (Offline)` |
 | **REQ-DEC-003** | `DEC-003` (Keycloak OIDC `RS256` + Redis JTI revocation) | `src/core/auth.py` | `tests/test_security_remediation.py`; live OIDC/Redis `BLOCKED` in `external_acceptance.py` | `BLOCKED (Infra)` |
 | **REQ-DEC-007** | `DEC-007` (Python 3.12 runtime compatibility) | `requirements.txt`, `poc/voice-agent/pyproject.toml` | `TOML_OK`, exact pins restored (`commit b52bfbe`); Python 3.12 runtime compatibility **`UNVERIFIED`** (`A1=NO`) | `BLOCKED (A1=NO)` |
-| **REQ-PG-DESTRUCTIVE-GUARD** | Stage 3L.2+ (Destructive-test opt-in & scratch marker) | `src/core/db_config.py`, `src/core/external_acceptance.py`, all 6 `*postgres*` test files | `tests/test_postgres_isolation_guard.py` (`NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1` + fake-conn marker check) | `PASS (Offline; Independent Review Required)` |
+| **REQ-PG-DESTRUCTIVE-GUARD** | Stage 3L.2+ (Destructive-test opt-in & scratch marker) | `src/core/db_config.py`, `src/core/external_acceptance.py`, all 6 `*postgres*` test files | `tests/test_postgres_isolation_guard.py` (`24 passed` w/ Stage 3K; `NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1` + fake-conn marker check) | `PASS (Offline; Independent Review Required)` |
 | **REQ-RM-P1** | `roadmap.md` Phase 1 (Architecture & Governance) | `README.md`, `LICENSE`, `SECURITY.md`, `CHANGELOG.md`, `docs/architecture/*` | Repo files verified on disk | `PASS` |
 | **REQ-RM-P2** | `roadmap.md` Phase 2 (Day-1 Docker/PG/n8n/Caddy stack) | `poc/voice-agent/docker/*` | Static manifests present; live stack startup `BLOCKED` | `BLOCKED (Infra)` |
 | **REQ-RM-P3** | `roadmap.md` Phase 3 (AI Engine, Model Manager, Memory) | `src/core/model_manager.py`, `mem0_adapter.py` | `tests/test_mem0_integration.py`, `tests/test_stage3h4_real_agent_execution.py` (offline/mocked) | `PASS (Offline)` |

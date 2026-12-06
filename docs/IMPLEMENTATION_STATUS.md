@@ -1,6 +1,6 @@
 # Nexus Agent Platform — Implementation & Verification Status
 
-**Last Verified:** 2026-12-04  
+**Last Verified:** 2026-12-05  
 **Classification Legend:**
 - **Implemented & Verified (Offline):** Real local code executed and passed offline without external services.
 - **Implemented & Verified (Mocked / Scratch):** Verified using mocked transports/clients or ephemeral isolated scratch containers.
@@ -26,7 +26,7 @@
 | **Stage 3I.1–3I.8: Config Recovery & Operator Handoff** | `src/core/config_recovery.py`, `docker/operator-handoff.manifest.json` | Implemented & Verified (Offline) / Blocked (Live Handoff) | `30 passed in 0.16s` (`test_stage3i2/4/5_*`); live `validate-manifest --check-oci` blocked (`INACCESSIBLE`, 18 placeholders, no admin contacts) |
 | **Stage 3J & 3J.1: Release Candidate Stabilization** | `src/core/session.py`, `tests/test_phase2a_livekit_runtime.py`, `test_phase2d_persistence_stress.py` | Implemented & Verified (Offline) | Fixed user-turn history ordering, concurrent session mock, and `test_e7` `pg_repo` skip fixture |
 | **Stage 3K: Gated External Acceptance Harness** | `src/core/external_acceptance.py`, `tests/test_stage3k_external_acceptance.py` | Implemented & Verified (Offline) / Blocked (External Infra) | `13 passed` (`test_stage3k_external_acceptance.py`); `--prerequisites-only` returns `exit_code=2` (`BLOCKED: 7`) |
-| **Postgres Guard & Dependency Hardening** | `src/core/db_config.py`, `tests/test_postgres_isolation_guard.py`, `requirements.txt`, `poc/voice-agent/pyproject.toml` | Implemented & Verified (Offline; Independent Review Required) | `20 passed in 0.09s` (guard + Stage 3K); `TOML_OK`; full offline baseline `246 passed, 7 skipped in 11.41s`; Python 3.12 `BLOCKED (A1=NO)` |
+| **Postgres Guard & Dependency Hardening** | `src/core/db_config.py`, `tests/test_postgres_isolation_guard.py`, `requirements.txt`, `poc/voice-agent/pyproject.toml` | Implemented & Verified (Offline; Independent Review Required) | `24 passed in 0.14s` (guard + Stage 3K); `TOML_OK`; Nexus platform-only offline baseline `237 passed, 7 skipped in 11.02s`; Python 3.12 `BLOCKED (A1=NO)` |
 | **Phase 4 WhatsApp / Phase 6 Autonomous Patching / Python 3.12 Container Runtime** | `docs/architecture/roadmap.md`, `poc/voice-agent/docker/` | Planned / Unverified in Target Runtime | Deferred or awaiting Docker/OCI staging environment |
 
 ---

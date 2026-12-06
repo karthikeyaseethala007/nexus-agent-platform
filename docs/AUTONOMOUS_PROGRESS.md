@@ -1,14 +1,45 @@
 # Nexus Autonomous Progress Ledger
 
-**Current Task:** `NONE` — Destructive-test safeguard, dependency pins, and full requirements matrix complete; stopping at `A1=NO` (Python 3.12) and external infrastructure gates.  
-**Last Verified Baseline (`.venv`, Python 3.14.6):**
-- Baseline command (`--ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py`): `246 passed, 7 skipped in 11.41s` (`SELF-VERIFIED`).
-- Postgres safeguard & Stage 3K (`tests/test_postgres_isolation_guard.py` + `tests/test_stage3k_external_acceptance.py`): `22 passed in 0.16s` (`SELF-VERIFIED`).
-- **Python 3.12 Dependency Compatibility:** **`UNVERIFIED`** (`BLOCKED`, `A1=NO`).
+**Last Updated:** 2026-12-05  
+**Git HEAD:** `c07accda488e9a041416f4a339e2a6dee6e81583` (`main`)  
+**Overall Verdict:** **`LOCALLY COMPLETE — EXTERNAL ACCEPTANCE PENDING`**  
+**Current Task:** `NONE` — All locally achievable mandatory work is complete and verified offline. Execution is paused only at genuine authorization and external infrastructure boundaries (`A1=NO` for Python 3.12, independent Postgres security review, archive confirmation, and 7 `BLOCKED` external acceptance groups).
 
-## Ledger
-- `[DONE]` Implemented `NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1` + `assert_scratch_db_marker_on_connection` across `src/core/db_config.py`, `src/core/external_acceptance.py`, and all 6 Postgres test files (`22 passed in 0.16s`).
-- `[DONE]` Verified all 6 Postgres test files skip cleanly (`34 skipped in 1.04s`) with `psycopg.connect` blocked in-process.
-- `[DONE]` Restored exact pins (`mem0ai==2.2.1`, `feedparser==6.0.14`, `yt-dlp==2026.8.19`) in `requirements.txt` & `poc/voice-agent/pyproject.toml` (`commit b52bfbe`).
-- `[DONE]` Rebuilt `docs/REMAINING_WORK.md` from `technology-decisions.md` (`ADR-000`–`ADR-022`), `phase-3b-1-1-decision-log.md` (`DEC-001`–`DEC-009`), and `roadmap.md` (`Phase 1`–`Phase 7`).
-- `[BLOCKED]` Python 3.12 baseline (`A1=NO`) and 7 external acceptance groups (`exit_code=2`).
+---
+
+## 1. Verified Offline Baselines (Separated by Scope)
+- **Nexus Platform-Only Offline Baseline (`.venv`, Python `3.14.6`):**
+  - Command: `.venv/bin/pytest tests/ --ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py -q --tb=short`
+  - Result: **`237 passed, 7 skipped in 11.02s`** (`exit_code=0`)
+- **PostgreSQL Isolation Guard & Stage 3K Acceptance Harness:**
+  - Command: `.venv/bin/pytest tests/test_postgres_isolation_guard.py tests/test_stage3k_external_acceptance.py -v`
+  - Result: **`24 passed in 0.14s`** (`exit_code=0`)
+- **Static & Secret Verification:**
+  - `node --check poc/voice-agent/src/web/static/*.js`: **`JS_SYNTAX_OK`**
+  - `tomllib.load('poc/voice-agent/pyproject.toml')`: **`TOML_OK`**
+  - `gitleaks detect --no-git --source=poc/voice-agent/src --redact`: **`no leaks found`** (`~8.99 MB`)
+- **External Acceptance Prerequisites (`--prerequisites-only`):**
+  - Command: `.venv/bin/python -m src.core.external_acceptance --prerequisites-only`
+  - Result: **`exit_code=2` (`BLOCKED: 7, PASS: 0, FAIL: 0, NOT_RUN: 0`)**
+- **Harness 2 (Separate Developer Tool — NOT part of Nexus Platform Baseline):**
+  - Kept untracked in `poc/voice-agent/src/harness2/` and `poc/voice-agent/tests/test_harness2.py` (`10 passed` when run independently; excluded from Nexus totals).
+
+---
+
+## 2. Persistent Task Ledger
+
+| Task ID | Requirement | Objective | Dependencies | Owner | Files | Status | Tests | Review | Evidence | Blockers | Next action |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `T-AUDIT-01` | `GEMINI.md` / Directive §3 | Verify `HEAD`, baseline `237 passed, 7 skipped`, `TODO`/`NotImplementedError` scan | None | Lead + `research` subagent | `poc/voice-agent/src/**`, `docs/REMAINING_WORK.md` | `PASS` | `237 passed, 7 skipped in 15.11s`; `22 passed in 0.13s`; `JS_SYNTAX_OK`; `TOML_OK`; `gitleaks` `CLEAN` | `research` subagent (`a1f390ed`): 0 `TODO`/`FIXME` in `src/` | Verified 2026-12-05 | None | None |
+| `T-RULES-01` | `GEMINI.md` | Enforce local-only, no-push, no-unapproved-install/DB rules over all skills | None | Lead + `self` subagent | `GEMINI.md`, `.gitignore` | `PASS` | Subagent (`67d7561b`) confirmed `<user_rules>` loaded | `gitleaks --redact`: `no leaks found` | Commits `acda995`, `c07accd` | None | None |
+| `T-CLEANUP-01` | Cleanup Part 1 | Prepare archive plan & PoC doc review without moving/deleting files | `T-AUDIT-01` | Lead | `docs/ARCHIVE_PLAN.md` | `PASS` | `gitleaks --redact`: `no leaks found` | Self-verified against `docs/evidence/` (`315` files) | `docs/ARCHIVE_PLAN.md` | Awaiting user confirmation of destination & backup | Execute archive move only after approval |
+| `T-DOCS-RECONCILE` | Acceptance & Handoff Sync | Reconcile `REMAINING_WORK.md` (`3+11+2+10+1=27` + `3` deferred), `POSTGRES_SECURITY_REVIEW_PACKAGE.md` (`PGSYSCONFDIR`, diff scope), and `PYTHON_312_VERIFICATION_PLAN.md` (`237+7` / `24`) | `T-PG-SEC-01` | Lead | `docs/REMAINING_WORK.md`, `docs/POSTGRES_SECURITY_REVIEW_PACKAGE.md`, `docs/PYTHON_312_VERIFICATION_PLAN.md`, `docs/FINAL_ACCEPTANCE_REPORT.md` | `PASS` | `JS_SYNTAX_OK`; `TOML_OK`; `gitleaks --redact`: `no leaks found` | Verified all paths & commands against repo | Verified 2026-12-05 | None | Ready for independent security review & commit approval |
+| `T-PG-SEC-01` | `REQ-PG-DESTRUCTIVE-GUARD` / `ADR-021/022` | Harden & package Postgres destructive-test safeguard for independent review | `T-AUDIT-01` | Lead + `research` subagent (`63f18b99`, `ff09e875`) | `src/core/db_config.py`, `src/core/external_acceptance.py`, `tests/test_phase2c_postgres.py`, `tests/test_phase2d_persistence_stress.py`, `tests/test_postgres_isolation_guard.py`, `docs/POSTGRES_SECURITY_REVIEW_PACKAGE.md` | `PASS` (Offline; Independent Review Required) | `24 passed in 0.14s` (`test_postgres_isolation_guard.py` + `test_stage3k_external_acceptance.py`) | Subagent `63f18b99` found `test_phase2d` skip-on-error, `test_phase2c` unredacted skip, and `parse_db_target` edge cases; all fixed & re-reviewed by `ff09e875` | `docs/POSTGRES_SECURITY_REVIEW_PACKAGE.md` | External independent security reviewer sign-off required before any live DB test | Obtain independent security review |
+| `T-PY312-01` | `REQ-DEC-007` | Verify fresh install & offline baseline on Python 3.12 | `A1=YES` authorization | Operator / Engineer | `requirements.txt`, `poc/voice-agent/pyproject.toml`, `docs/PYTHON_312_VERIFICATION_PLAN.md` | `BLOCKED` | `NOT_RUN` (`A1=NO`) | N/A | `docs/PYTHON_312_VERIFICATION_PLAN.md` | `A1=NO` (explicit authorization required for venv & downloads) | Run `/tmp/nexus-py312-verify` procedure once `A1=YES` |
+| `T-EXT-PG` | `REQ-ADR-002/009/019` | Live PostgreSQL 16 + `pgvector` + RLS acceptance | `T-PG-SEC-01` review + DBA scratch DB | DBA | `src/core/external_acceptance.py`, 6 `*postgres*` test files | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | Pending independent review | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1`, `NEXUS_DB_TEST_URL`, `NEXUS_DB_TEST_MAINT_URL`, `nexus_scratch_marker` | DBA provision scratch DB & marker after review |
+| `T-EXT-REDIS` | `REQ-ADR-013` | Live Redis 7 JTI revocation acceptance | Redis instance | DBA | `src/core/auth.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_REDIS_URL` | DBA provision ephemeral Redis 7 |
+| `T-EXT-KMS` | `REQ-ADR-016/020` | Live OCI Vault KMS encrypt/decrypt acceptance | OCI Vault + IAM | OCI Admin | `src/core/kms.py`, `src/core/config_recovery.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_KMS_BACKEND=oci_vault`, OCIDs, HTTPS endpoints, OCI auth | OCI Admin supply non-secret OCIDs & IAM identity |
+| `T-EXT-OIDC` | `REQ-DEC-003` | Live Keycloak OIDC `RS256` + Redis JTI acceptance | IdP + `T-EXT-REDIS` | IdP Admin | `src/core/auth.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_OIDC_ISSUER`, `NEXUS_OIDC_JWKS_URL`, `NEXUS_REDIS_URL` | IdP Admin supply HTTPS OIDC config |
+| `T-EXT-MM` | `REQ-ADR-005/018` | Live Model Manager (`__nexus_central__` + KMS) acceptance | `T-EXT-PG` + `T-EXT-KMS` | DBA + OCI Admin | `src/core/model_manager.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_DB_RUNTIME_URL` & `oci-kms` | Complete `T-EXT-PG` & `T-EXT-KMS` |
+| `T-EXT-LK` | `REQ-RM-P4-VOICE` | Live LiveKit SFU WebRTC audio roundtrip acceptance | LiveKit SFU + opt-in | App & Media Operator | `tests/test_live_sfu_integration.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `LIVEKIT_*` & `NEXUS_ACCEPTANCE_LIVE_SFU=1` | Operator start local SFU & authorize |
+| `T-EXT-MEDIA` | `REQ-ADR-005/015` | Live paid LLM/STT/TTS provider smoke checks | Billing opt-in + keys | App & Media Operator | `src/core/external_acceptance.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `--allow-paid-provider-calls` & API keys | Obtain explicit billing authorization |
