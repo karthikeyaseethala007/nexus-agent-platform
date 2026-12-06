@@ -296,6 +296,7 @@ def _run_postgres_acceptance(files: Sequence[str], *, cwd: Path, env: Mapping[st
             "NEXUS_DB_RUNTIME_URL",
             "NEXUS_DB_MAINTENANCE_URL",
             "NEXUS_DB_MIGRATION_URL",
+            "NEXUS_DB_TEST_ADMIN_URL",
             "PGHOST",
             "PGHOSTADDR",
             "PGPORT",
