@@ -5,6 +5,7 @@ Phase 3A.3.4 Security Architecture.
 
 from __future__ import annotations
 
+import logging
 import os
 import secrets
 import sys
@@ -19,9 +20,10 @@ from src.core.auth import DEFAULT_ALGORITHM, DEFAULT_AUDIENCE, DEFAULT_ISSUER
 from src.core.db_config import (
     assert_isolated_test_db_url,
     assert_scratch_db_marker_on_connection,
-    get_migration_db_url,
 )
 from src.core.schema_migrations import apply_schema_migrations, psycopg
+
+logger = logging.getLogger("nexus.tests.conftest")
 
 _EPHEMERAL_VOICE_TEST_JWT_KEY = secrets.token_hex(32)
 
@@ -80,12 +82,17 @@ def mint_test_principal_token(
 def ensure_voice_schema_migrations():
     _assert_test_mode_allowed()
     if psycopg is None:
+        logger.info("SKIP_MIGRATIONS: psycopg not installed.")
+        return
+    raw_admin_url = os.environ.get("NEXUS_DB_TEST_ADMIN_URL", "").strip()
+    if not raw_admin_url:
+        logger.info("SKIP_MIGRATIONS: NEXUS_DB_TEST_ADMIN_URL not set; skipping session schema migrations.")
         return
     try:
-        mig_url = assert_isolated_test_db_url(get_migration_db_url(), label="NEXUS_DB_MIGRATION_URL")
-        with psycopg.connect(mig_url, autocommit=True) as conn:
+        admin_url = assert_isolated_test_db_url(raw_admin_url, label="NEXUS_DB_TEST_ADMIN_URL")
+        with psycopg.connect(admin_url, autocommit=True) as conn:
             assert_scratch_db_marker_on_connection(conn)
-        apply_schema_migrations(mig_url)
-    except Exception:
-        # Skip cleanly when isolated scratch migration URL or scratch marker is absent
+        apply_schema_migrations(admin_url)
+    except Exception as exc:
+        logger.info("SKIP_MIGRATIONS: scratch migration guard/connection refused (%s).", type(exc).__name__)
         return

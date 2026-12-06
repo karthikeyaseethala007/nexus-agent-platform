@@ -483,26 +483,47 @@ def test_model_repo_privileged_service_context_enforces_guard_and_marker_offline
 def test_conftest_and_fault_injection_gating_offline(monkeypatch):
     import tests.conftest as cf
     import tests.test_phase2c_fault_injection as fi
+    from src.core.db_config import assert_isolated_test_db_url as real_guard
     from src.telephony.persistence import SqliteTelephonyRepository
 
-    # Export fake non-scratch migration and runtime URLs
+    # Export fake non-scratch scratch-admin and test URLs
     monkeypatch.setenv("NEXUS_ALLOW_DESTRUCTIVE_TEST_DB", "1")
-    monkeypatch.setenv("NEXUS_DB_MIGRATION_URL", "postgresql://nexus_admin:FakePass1@prod-db:5432/nexus_prod")
-    monkeypatch.setenv("NEXUS_DB_RUNTIME_URL", "postgresql://nexus_app:FakePass2@prod-db:5432/nexus_prod")
+    monkeypatch.setenv("NEXUS_DB_TEST_ADMIN_URL", "postgresql://nexus_admin:FakePass1@prod-db:5432/nexus_prod")
+    monkeypatch.setenv("NEXUS_DB_TEST_URL", "postgresql://nexus_app:FakePass2@prod-db:5432/nexus_prod")
 
     connect_calls = []
     mig_calls = []
+    conftest_guard_labels = []
+    fi_guard_labels = []
+
+    def _spy_conftest_guard(url, *, label="NEXUS_DB_TEST_URL", **kw):
+        conftest_guard_labels.append(label)
+        return real_guard(url, label=label, **kw)
+
+    def _spy_fi_guard(url, *, label="NEXUS_DB_TEST_URL", **kw):
+        fi_guard_labels.append(label)
+        return real_guard(url, label=label, **kw)
+
+    monkeypatch.setattr(cf, "assert_isolated_test_db_url", _spy_conftest_guard)
+    monkeypatch.setattr(fi, "assert_isolated_test_db_url", _spy_fi_guard)
     monkeypatch.setattr(cf.psycopg, "connect", lambda *a, **kw: connect_calls.append(a))
     monkeypatch.setattr(cf, "apply_schema_migrations", lambda url: mig_calls.append(url))
     monkeypatch.setattr(fi.psycopg, "connect", lambda *a, **kw: connect_calls.append(a))
 
-    # conftest fixture must neither connect nor run apply_schema_migrations
-    cf.ensure_voice_schema_migrations.__wrapped__() if hasattr(cf.ensure_voice_schema_migrations, "__wrapped__") else None
+    # 1. Run the real conftest fixture function directly (no conditional fallback)
+    cf.ensure_voice_schema_migrations._get_wrapped_function()()
+    assert conftest_guard_labels == ["NEXUS_DB_TEST_ADMIN_URL"]
     assert connect_calls == []
     assert mig_calls == []
 
-    # Fault-injection test_repo must not connect to fake prod-db and must fall back to SqliteTelephonyRepository
-    repo_fn = getattr(fi.test_repo, "__wrapped__", fi.test_repo)
-    repo = repo_fn()
+    # 2. Fault-injection test_repo must fail closed on non-scratch NEXUS_DB_TEST_URL without connecting
+    with pytest.raises(RuntimeDatabaseIdentityError, match="nexus_integration_test"):
+        fi.test_repo._get_wrapped_function()(None)
+    assert fi_guard_labels == ["NEXUS_DB_TEST_URL"]
+    assert connect_calls == []
+
+    # 3. When NEXUS_DB_TEST_URL is unset, test_repo falls back to SqliteTelephonyRepository without connecting
+    monkeypatch.delenv("NEXUS_DB_TEST_URL")
+    repo = fi.test_repo._get_wrapped_function()(None)
     assert isinstance(repo, SqliteTelephonyRepository)
     assert connect_calls == []

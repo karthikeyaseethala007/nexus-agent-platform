@@ -34,22 +34,30 @@ from src.telephony.twilio_adapter import TwilioAdapter
 from src.telephony.twilio_validator import TwilioRequestValidator
 
 from src.core.db_config import (
+    DatabaseIdentityError,
     assert_isolated_test_db_url,
     assert_scratch_db_marker_on_connection,
-    get_runtime_db_url,
+    redact_exception_message,
 )
 
 @pytest.fixture
-def test_repo():
-    if psycopg is not None:
-        try:
-            runtime_url = assert_isolated_test_db_url(get_runtime_db_url(), label="NEXUS_DB_RUNTIME_URL")
-            with psycopg.connect(runtime_url, autocommit=True) as conn:
-                assert_scratch_db_marker_on_connection(conn)
-            return PostgresTelephonyRepository(runtime_url)
-        except Exception:
-            pass
-    return SqliteTelephonyRepository(":memory:")
+def test_repo(request):
+    raw_test_url = os.environ.get("NEXUS_DB_TEST_URL", "").strip()
+    if not raw_test_url or psycopg is None:
+        reason = "psycopg unavailable" if psycopg is None else "NEXUS_DB_TEST_URL unset"
+        print(f"[test_phase2c_fault_injection] backend=sqlite ({reason})")
+        return SqliteTelephonyRepository(":memory:")
+    test_url = assert_isolated_test_db_url(raw_test_url, label="NEXUS_DB_TEST_URL")
+    try:
+        with psycopg.connect(test_url, autocommit=True) as conn:
+            assert_scratch_db_marker_on_connection(conn)
+        print("[test_phase2c_fault_injection] backend=postgres (verified scratch DB)")
+        return PostgresTelephonyRepository(test_url)
+    except DatabaseIdentityError:
+        raise
+    except Exception as exc:
+        print(f"[test_phase2c_fault_injection] backend=sqlite (scratch postgres unreachable: {redact_exception_message(exc)})")
+        return SqliteTelephonyRepository(":memory:")
 
 
 def test_d1_database_disconnect_and_recovery(test_repo: BaseTelephonyRepository):
