@@ -302,6 +302,9 @@ def _run_postgres_acceptance(files: Sequence[str], *, cwd: Path, env: Mapping[st
             "PGDATABASE",
             "PGSERVICE",
             "PGSERVICEFILE",
+            "PGSYSCONFDIR",
+            "PGPASSFILE",
+            "PGOPTIONS",
         )
     }
     scrubbed_env["NEXUS_ALLOW_DESTRUCTIVE_TEST_DB"] = "1"

@@ -17,7 +17,7 @@ import ipaddress
 import os
 import re
 from typing import Any, Mapping, Optional, Tuple, Type
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 try:
     import psycopg
@@ -118,7 +118,7 @@ def _validate_conninfo(
                 f"({redact_db_url(cleaned)})."
             )
 
-    if "://" in cleaned:
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", cleaned):
         parsed = urlparse(cleaned)
         if parsed.scheme.lower() not in ("postgresql", "postgres", "postgresql+psycopg"):
             raise error_cls(
@@ -293,7 +293,7 @@ DESTRUCTIVE_TEST_OPT_IN_ENV = "NEXUS_ALLOW_DESTRUCTIVE_TEST_DB"
 SCRATCH_MARKER_TABLE = "nexus_scratch_marker"
 SCRATCH_MARKER_KEY = "isolated_integration_test"
 SCRATCH_MARKER_VALUE = "NEXUS_EPHEMERAL_SCRATCH_DB"
-_BLOCKED_PG_ENV_VARS = ("PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGSERVICE", "PGSERVICEFILE")
+_BLOCKED_PG_ENV_VARS = ("PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGSERVICE", "PGSERVICEFILE", "PGSYSCONFDIR", "PGPASSFILE", "PGOPTIONS")
 _BLOCKED_QUERY_KEYS = frozenset({"host", "hostaddr", "port", "dbname", "service", "passfile"})
 
 
@@ -322,7 +322,7 @@ def parse_db_target(conn_str: str, *, label: str = "DB_URL") -> Tuple[str, int, 
     without exposing credentials. Rejects multi-host specs and overriding query parameters.
     """
     raw = (conn_str or "").strip()
-    if "://" in raw:
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", raw):
         try:
             parsed = urlparse(raw)
         except Exception as exc:
@@ -341,8 +341,8 @@ def parse_db_target(conn_str: str, *, label: str = "DB_URL") -> Tuple[str, int, 
             port = parsed.port or 5432
         except ValueError as exc:
             raise RuntimeDatabaseIdentityError(f"SAFETY ABORT: {label} contains an invalid or multi-host port.") from exc
-        host = (parsed.hostname or "").strip().lower()
-        dbname = (parsed.path or "").lstrip("/").strip()
+        host = unquote((parsed.hostname or "").strip()).lower()
+        dbname = unquote((parsed.path or "").lstrip("/").strip())
     else:
         for bad_kw in ("hostaddr", "service", "passfile"):
             if re.search(rf"\b{bad_kw}\s*=", raw, re.IGNORECASE):
@@ -391,8 +391,8 @@ def assert_isolated_test_db_url(
     validated = _validate_conninfo(conn_str, env_var=label, error_cls=RuntimeDatabaseIdentityError)
     # Inspect raw host before loopback normalization so DNS names / 0.0.0.0 are rejected
     raw_host = ""
-    if "://" in validated:
-        raw_host = (urlparse(validated).hostname or "").strip().lower()
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", validated):
+        raw_host = unquote((urlparse(validated).hostname or "").strip()).lower()
     else:
         hm = re.search(r"\bhost\s*=\s*(?:'([^']*)'|\"([^\"]*)\"|([^\s]+))", validated, re.IGNORECASE)
         raw_host = (next((g for g in hm.groups() if g is not None), "") if hm else "").strip().lower()

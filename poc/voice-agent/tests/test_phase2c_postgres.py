@@ -25,7 +25,13 @@ from src.telephony.persistence import (
     psycopg,
 )
 
-from src.core.db_config import assert_isolated_test_db_url, assert_scratch_db_marker_on_connection
+from src.core.db_config import (
+    DatabaseIdentityError,
+    assert_isolated_test_db_url,
+    assert_scratch_db_marker_on_connection,
+    redact_db_url,
+    redact_exception_message,
+)
 
 def _runtime_pg_uri() -> str:
     raw = os.environ.get("NEXUS_DB_TEST_URL", "").strip()
@@ -63,9 +69,13 @@ def pg_repo():
                 """
             )
     try:
+        with psycopg.connect(runtime_uri, autocommit=True) as rconn:
+            assert_scratch_db_marker_on_connection(rconn)
         repo = PostgresTelephonyRepository(runtime_uri)
+    except DatabaseIdentityError:
+        raise
     except Exception as exc:
-        pytest.skip(f"Local PostgreSQL server not reachable at {runtime_uri}: {exc}")
+        pytest.skip(f"Local PostgreSQL server not reachable at {redact_db_url(runtime_uri)}: {redact_exception_message(exc)}")
 
     return repo
 

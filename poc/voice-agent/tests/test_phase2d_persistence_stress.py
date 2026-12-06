@@ -26,7 +26,12 @@ try:
 except ImportError:
     PoolTimeout = Exception
 
-from src.core.db_config import assert_isolated_test_db_url, assert_scratch_db_marker_on_connection
+from src.core.db_config import (
+    DatabaseIdentityError,
+    assert_isolated_test_db_url,
+    assert_scratch_db_marker_on_connection,
+    redact_exception_message,
+)
 
 def _runtime_pg_uri() -> str:
     raw = os.environ.get("NEXUS_DB_TEST_URL", "").strip()
@@ -35,50 +40,61 @@ def _runtime_pg_uri() -> str:
     return assert_isolated_test_db_url(raw, label="NEXUS_DB_TEST_URL")
 
 
+def _verified_scratch_uri(uri: str | None = None) -> str:
+    target = assert_isolated_test_db_url(uri if uri is not None else _runtime_pg_uri(), label="NEXUS_DB_TEST_URL")
+    with psycopg.connect(target, autocommit=True) as conn:
+        assert_scratch_db_marker_on_connection(conn)
+    return target
+
+
 # Top-level helper functions for multi-process execution (must be pickleable)
 def _proc_acquire_lock(uri: str, tenant_id: str, recipient: str, idemp_key: str, barrier: Any, out_q: Any):
     try:
-        repo = PostgresTelephonyRepository(uri, pool_min_size=1, pool_max_size=3, init_schema=False)
+        verified = _verified_scratch_uri(uri)
+        repo = PostgresTelephonyRepository(verified, pool_min_size=1, pool_max_size=3, init_schema=False)
         barrier.wait(timeout=5.0)  # Synchronize launch across all processes
         ok, err = repo.acquire_recipient_lock(tenant_id, recipient, idemp_key, ttl_seconds=60.0)
         repo.close()
         out_q.put((ok, err))
     except Exception as e:
-        out_q.put((False, f"PROC_EXCEPTION: {e}"))
+        out_q.put((False, f"PROC_EXCEPTION: {redact_exception_message(e)}"))
 
 
 def _proc_register_idemp(uri: str, tenant_id: str, idemp_key: str, to_number: str, barrier: Any, out_q: Any):
     try:
-        repo = PostgresTelephonyRepository(uri, pool_min_size=1, pool_max_size=3, init_schema=False)
+        verified = _verified_scratch_uri(uri)
+        repo = PostgresTelephonyRepository(verified, pool_min_size=1, pool_max_size=3, init_schema=False)
         barrier.wait(timeout=5.0)
         ok, err, existing = repo.register_idempotency_dispatch(tenant_id, idemp_key, "twilio", to_number)
         repo.close()
         out_q.put((ok, err))
     except Exception as e:
-        out_q.put((False, f"PROC_EXCEPTION: {e}"))
+        out_q.put((False, f"PROC_EXCEPTION: {redact_exception_message(e)}"))
 
 
 def _proc_record_webhook(uri: str, tenant_id: str, event_id: str, payload_hash: str, barrier: Any, out_q: Any):
     try:
-        repo = PostgresTelephonyRepository(uri, pool_min_size=1, pool_max_size=3, init_schema=False)
+        verified = _verified_scratch_uri(uri)
+        repo = PostgresTelephonyRepository(verified, pool_min_size=1, pool_max_size=3, init_schema=False)
         barrier.wait(timeout=5.0)
         ok, err = repo.record_webhook_event(tenant_id, event_id, "twilio", payload_hash)
         repo.close()
         out_q.put((ok, err))
     except Exception as e:
-        out_q.put((False, f"PROC_EXCEPTION: {e}"))
+        out_q.put((False, f"PROC_EXCEPTION: {redact_exception_message(e)}"))
 
 
 def _proc_hold_lock_and_die(uri: str, tenant_id: str, recipient: str, idemp_key: str, pipe_conn: Any):
     try:
-        repo = PostgresTelephonyRepository(uri, pool_min_size=1, pool_max_size=2, init_schema=False)
+        verified = _verified_scratch_uri(uri)
+        repo = PostgresTelephonyRepository(verified, pool_min_size=1, pool_max_size=2, init_schema=False)
         ok, err = repo.acquire_recipient_lock(tenant_id, recipient, idemp_key, ttl_seconds=1.0)
         pipe_conn.send((ok, err))
         pipe_conn.close()
         # Process halts immediately without closing or releasing lock (simulating SIGKILL)
         os._exit(0)
     except Exception as e:
-        pipe_conn.send((False, str(e)))
+        pipe_conn.send((False, redact_exception_message(e)))
         pipe_conn.close()
         os._exit(1)
 
@@ -87,14 +103,18 @@ def _proc_hold_lock_and_die(uri: str, tenant_id: str, recipient: str, idemp_key:
 def pg_repo():
     if psycopg is None:
         pytest.skip("psycopg is not installed")
+    uri = _runtime_pg_uri()
     try:
-        repo = PostgresTelephonyRepository(_runtime_pg_uri(), pool_min_size=2, pool_max_size=10)
-        with repo._connection() as conn:
+        # Verify scratch marker on a raw connection BEFORE PostgresTelephonyRepository runs init_schema
+        with psycopg.connect(uri, autocommit=True) as conn:
             assert_scratch_db_marker_on_connection(conn)
+        repo = PostgresTelephonyRepository(uri, pool_min_size=2, pool_max_size=10)
         yield repo
         repo.close()
+    except DatabaseIdentityError:
+        raise
     except Exception as e:
-        pytest.skip(f"PostgreSQL test database unavailable: {e}")
+        pytest.skip(f"PostgreSQL test database unavailable: {redact_exception_message(e)}")
 
 
 def test_e1_multiprocess_atomic_recipient_locking(pg_repo: PostgresTelephonyRepository):
@@ -298,7 +318,7 @@ def test_e6_ambiguous_timeout_persistence_and_reconciliation(pg_repo: PostgresTe
 
     # Step 4: Simulate complete process restart: close repo, open brand new repo instance
     pg_repo.close()
-    fresh_repo = PostgresTelephonyRepository(_runtime_pg_uri(), pool_min_size=2, pool_max_size=5)
+    fresh_repo = PostgresTelephonyRepository(_verified_scratch_uri(), pool_min_size=2, pool_max_size=5)
     try:
         # Re-dispatch on new repo instance must STILL be rejected (durable persistence)
         fresh_retry_ok, fresh_retry_err, _ = fresh_repo.register_idempotency_dispatch(
@@ -330,7 +350,7 @@ def test_e7_connection_pool_exhaustion_and_graceful_recovery(pg_repo: PostgresTe
     """E7: Verifies connection pool behavior when concurrency exceeds pool_max_size."""
     # Create small pool: min 1, max 2, short timeout 0.5s
     repo = PostgresTelephonyRepository(
-        _runtime_pg_uri(),
+        _verified_scratch_uri(),
         pool_min_size=1,
         pool_max_size=2,
         pool_timeout=0.5,

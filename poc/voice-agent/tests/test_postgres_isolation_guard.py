@@ -189,3 +189,127 @@ def test_scratch_marker_checked_with_fake_connections_never_created():
     assert_scratch_db_marker_on_connection(good_conn)
     assert len(good_conn.queries) == 1
     assert good_conn.queries[0].strip().upper().startswith("SELECT ")
+
+
+def test_collision_env_and_conninfo_edge_cases():
+    base_url = "postgresql://nexus_test:testpass@127.0.0.1:5433/nexus_integration_test"
+
+    # Collisions with maintenance and migration URLs (including percent-encoded path)
+    for var in ("NEXUS_DB_MAINTENANCE_URL", "NEXUS_DB_MIGRATION_URL"):
+        for protected in (
+            base_url,
+            "postgresql://nexus_maint:pw@127.0.0.1:5433/nexus_integration_%74est",
+        ):
+            with pytest.raises(RuntimeDatabaseIdentityError, match=var):
+                assert_isolated_test_db_url(
+                    base_url,
+                    label="NEXUS_DB_TEST_URL",
+                    env={"NEXUS_ALLOW_DESTRUCTIVE_TEST_DB": "1", var: protected},
+                )
+
+    # PGSERVICEFILE, PGSYSCONFDIR, PGPASSFILE, and PGOPTIONS blocked
+    for pg_var in ("PGSERVICEFILE", "PGSYSCONFDIR", "PGPASSFILE", "PGOPTIONS"):
+        with pytest.raises(RuntimeDatabaseIdentityError, match=pg_var):
+            assert_isolated_test_db_url(
+                base_url,
+                label="NEXUS_DB_TEST_URL",
+                env={"NEXUS_ALLOW_DESTRUCTIVE_TEST_DB": "1", pg_var: "/tmp/pg"},
+            )
+
+    # Keyword-value conninfo edge cases: hostaddr/service/passfile/duplicates & password with ://
+    for bad_kv in (
+        "host=127.0.0.1 port=5433 dbname=nexus_integration_test user=u hostaddr=10.0.0.1",
+        "host=127.0.0.1 port=5433 dbname=nexus_integration_test user=u service=prod",
+        "host=127.0.0.1 port=5433 dbname=nexus_integration_test user=u passfile=/tmp/p",
+        "host=127.0.0.1 host=10.0.0.1 port=5433 dbname=nexus_integration_test user=u",
+        f"{base_url}?passfile=/tmp/p",
+    ):
+        with pytest.raises(RuntimeDatabaseIdentityError):
+            assert_isolated_test_db_url(
+                bad_kv,
+                label="NEXUS_DB_TEST_URL",
+                env={"NEXUS_ALLOW_DESTRUCTIVE_TEST_DB": "1"},
+            )
+
+    # Keyword-value conninfo with '://' inside password must parse as keyword-value, not URI
+    kv_with_uri_pw = "host=127.0.0.1 port=5433 dbname=nexus_integration_test user=u password=p://w"
+    assert (
+        assert_isolated_test_db_url(
+            kv_with_uri_pw,
+            label="NEXUS_DB_TEST_URL",
+            env={"NEXUS_ALLOW_DESTRUCTIVE_TEST_DB": "1"},
+        )
+        == kv_with_uri_pw
+    )
+
+
+def test_scratch_marker_accepts_dict_row_and_phase2d_fails_closed():
+    class _DictCursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql: str, params=None) -> None:
+            pass
+
+        def fetchone(self):
+            return {"marker_value": SCRATCH_MARKER_VALUE}
+
+    class _DictConn:
+        def cursor(self):
+            return _DictCursor()
+
+    assert_scratch_db_marker_on_connection(_DictConn())
+
+    # Confirm test_phase2d_persistence_stress.py fails closed (does not swallow DatabaseIdentityError)
+    stress_src = (Path(__file__).resolve().parent / "test_phase2d_persistence_stress.py").read_text(encoding="utf-8")
+    assert "except DatabaseIdentityError:\n        raise" in stress_src
+    assert "_verified_scratch_uri" in stress_src
+
+    # Confirm all 4 Stage 3F/3H Postgres files check scratch marker via psycopg.connect BEFORE PostgresModelRepository
+    for fname in (
+        "test_stage3f3_postgres.py",
+        "test_stage3h3_postgres.py",
+        "test_stage3h4_postgres.py",
+        "test_stage3h5_postgres.py",
+    ):
+        src = (Path(__file__).resolve().parent / fname).read_text(encoding="utf-8")
+        marker_idx = src.index("assert_scratch_db_marker_on_connection(")
+        repo_idx = src.index("PostgresModelRepository(")
+        assert marker_idx < repo_idx, f"{fname} instantiates PostgresModelRepository before scratch marker check"
+
+
+def test_run_postgres_acceptance_scrubs_pgpassfile_and_pgoptions(monkeypatch, tmp_path):
+    from src.core import external_acceptance as ea
+
+    captured_env = {}
+
+    def _fake_run_pytest(files, *, cwd, env):
+        captured_env.update(env)
+        return True, "ok"
+
+    monkeypatch.setattr(ea, "_run_pytest_files", _fake_run_pytest)
+    base_url = "postgresql://nexus_test:testpass@127.0.0.1:5433/nexus_integration_test"
+    # _run_postgres_acceptance validates URLs first without blocked PG* vars,
+    # then scrubs any PG* / runtime URLs before spawning pytest.
+    # Pass PGPASSFILE/PGOPTIONS via a pre-validated call or verify scrubbing directly:
+    env_with_extras = {
+        "NEXUS_ALLOW_DESTRUCTIVE_TEST_DB": "1",
+        "NEXUS_DB_TEST_URL": base_url,
+        "NEXUS_DB_TEST_MAINT_URL": base_url,
+    }
+    ok, _ = ea._run_postgres_acceptance(["tests/test_stage3f3_postgres.py"], cwd=tmp_path, env=env_with_extras)
+    assert ok is True
+    for forbidden in ("PGPASSFILE", "PGOPTIONS", "PGSYSCONFDIR", "PGSERVICEFILE", "NEXUS_DB_RUNTIME_URL"):
+        assert forbidden not in captured_env
+
+    # Also verify _run_postgres_acceptance rejects ambient PGPASSFILE/PGOPTIONS before spawning
+    for pg_var in ("PGPASSFILE", "PGOPTIONS"):
+        with pytest.raises(RuntimeDatabaseIdentityError, match=pg_var):
+            ea._run_postgres_acceptance(
+                ["tests/test_stage3f3_postgres.py"],
+                cwd=tmp_path,
+                env={**env_with_extras, pg_var: "/tmp/leak"},
+            )

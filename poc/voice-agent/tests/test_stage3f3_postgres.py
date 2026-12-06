@@ -58,9 +58,11 @@ def pg_repos() -> Tuple[PostgresModelRepository, PostgresModelRepository]:
         pytest.skip("psycopg is not installed.")
     app_url, maint_url = _get_test_urls()
     from src.core.db_config import assert_scratch_db_marker_on_connection
+    with psycopg.connect(app_url, autocommit=True) as app_conn:
+        assert_scratch_db_marker_on_connection(app_conn)
+    with psycopg.connect(maint_url, autocommit=True) as maint_conn:
+        assert_scratch_db_marker_on_connection(maint_conn)
     app_repo = PostgresModelRepository(app_url, master_kek=_EPHEMERAL_TEST_KEK)
-    with app_repo._get_connection() as conn:
-        assert_scratch_db_marker_on_connection(conn)
     maint_repo = PostgresModelRepository.for_maintenance_only(maint_url)
     assert app_repo.health_check() is True
     try:
@@ -207,51 +209,59 @@ def test_05_concurrent_fencing_and_maintenance_unknown_recovery(
 ) -> None:
     app_repo, maint_repo = pg_repos
     app_url, _ = _get_test_urls()
+    from src.core.db_config import assert_scratch_db_marker_on_connection
+    with psycopg.connect(app_url, autocommit=True) as conn:
+        assert_scratch_db_marker_on_connection(conn)
     second_conn_repo = PostgresModelRepository(app_url, master_kek=_EPHEMERAL_TEST_KEK)
 
-    sched1 = AgentTaskScheduler(model_repo=app_repo)
-    sched2 = AgentTaskScheduler(model_repo=second_conn_repo)
+    try:
+        sched1 = AgentTaskScheduler(model_repo=app_repo)
+        sched2 = AgentTaskScheduler(model_repo=second_conn_repo)
 
-    t1 = sched1.submit_background_task(
-        tenant_id="pg-tenant-a",
-        agent_id="pg-sql-agent",
-        idempotency_key="pg-fence-1",
-    )
-
-    # First connection acquires fenced execution
-    nonce = app_repo.start_tool_execution_fenced("pg-tenant-a", t1.task_id)
-
-    # Second independent connection cannot claim or re-submit
-    with pytest.raises(ConcurrentToolExecutionError):
-        second_conn_repo.start_tool_execution_fenced("pg-tenant-a", t1.task_id)
-    with pytest.raises(ConcurrentToolExecutionError):
-        sched2.submit_background_task(
+        t1 = sched1.submit_background_task(
             tenant_id="pg-tenant-a",
             agent_id="pg-sql-agent",
             idempotency_key="pg-fence-1",
         )
 
-    # Age heartbeat so maintenance runner marks it UNKNOWN
-    with app_repo.tenant_context("pg-tenant-a") as cur:
-        cur.execute(
-            "UPDATE model_tool_executions SET heartbeat_at = %s, updated_at = %s WHERE tool_execution_id = %s;",
-            (time.time() - 300.0, time.time() - 300.0, t1.task_id),
-        )
+        # First connection acquires fenced execution
+        nonce = app_repo.start_tool_execution_fenced("pg-tenant-a", t1.task_id)
 
-    recovered = maint_repo.recover_stale_executions(stale_timeout_sec=60.0, tenant_id="pg-tenant-a")
-    assert any(r.get("tool_execution_id") == t1.task_id for r in recovered)
+        # Second independent connection cannot claim or re-submit
+        with pytest.raises(ConcurrentToolExecutionError):
+            second_conn_repo.start_tool_execution_fenced("pg-tenant-a", t1.task_id)
+        with pytest.raises(ConcurrentToolExecutionError):
+            sched2.submit_background_task(
+                tenant_id="pg-tenant-a",
+                agent_id="pg-sql-agent",
+                idempotency_key="pg-fence-1",
+            )
 
-    # Stale worker commit with old nonce fails
-    with pytest.raises((ConcurrentToolExecutionError, InvalidStateTransitionError)):
-        app_repo.commit_tool_execution("pg-tenant-a", t1.task_id, {"late": True}, expected_nonce=nonce)
+        # Age heartbeat so maintenance runner marks it UNKNOWN
+        with app_repo.tenant_context("pg-tenant-a") as cur:
+            cur.execute(
+                "UPDATE model_tool_executions SET heartbeat_at = %s, updated_at = %s WHERE tool_execution_id = %s;",
+                (time.time() - 300.0, time.time() - 300.0, t1.task_id),
+            )
 
-    # UNKNOWN blocks redispatch
-    with pytest.raises(AmbiguousToolExecutionError):
-        sched2.submit_background_task(
-            tenant_id="pg-tenant-a",
-            agent_id="pg-sql-agent",
-            idempotency_key="pg-fence-1",
-        )
+        recovered = maint_repo.recover_stale_executions(stale_timeout_sec=60.0, tenant_id="pg-tenant-a")
+        assert any(r.get("tool_execution_id") == t1.task_id for r in recovered)
+
+        # Stale worker commit with old nonce fails
+        with pytest.raises((ConcurrentToolExecutionError, InvalidStateTransitionError)):
+            app_repo.commit_tool_execution("pg-tenant-a", t1.task_id, {"late": True}, expected_nonce=nonce)
+
+        # UNKNOWN blocks redispatch
+        with pytest.raises(AmbiguousToolExecutionError):
+            sched2.submit_background_task(
+                tenant_id="pg-tenant-a",
+                agent_id="pg-sql-agent",
+                idempotency_key="pg-fence-1",
+            )
+    finally:
+        pool = getattr(second_conn_repo, "_pool", None)
+        if pool is not None and hasattr(pool, "close"):
+            pool.close()
 
 
 @pytest.mark.asyncio
