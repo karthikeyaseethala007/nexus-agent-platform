@@ -16,8 +16,12 @@ import jwt
 import pytest
 
 from src.core.auth import DEFAULT_ALGORITHM, DEFAULT_AUDIENCE, DEFAULT_ISSUER
-from src.core.db_config import get_migration_db_url
-from src.core.schema_migrations import apply_schema_migrations
+from src.core.db_config import (
+    assert_isolated_test_db_url,
+    assert_scratch_db_marker_on_connection,
+    get_migration_db_url,
+)
+from src.core.schema_migrations import apply_schema_migrations, psycopg
 
 _EPHEMERAL_VOICE_TEST_JWT_KEY = secrets.token_hex(32)
 
@@ -75,7 +79,13 @@ def mint_test_principal_token(
 @pytest.fixture(scope="session", autouse=True)
 def ensure_voice_schema_migrations():
     _assert_test_mode_allowed()
+    if psycopg is None:
+        return
     try:
-        apply_schema_migrations(get_migration_db_url())
+        mig_url = assert_isolated_test_db_url(get_migration_db_url(), label="NEXUS_DB_MIGRATION_URL")
+        with psycopg.connect(mig_url, autocommit=True) as conn:
+            assert_scratch_db_marker_on_connection(conn)
+        apply_schema_migrations(mig_url)
     except Exception:
-        pass
+        # Skip cleanly when isolated scratch migration URL or scratch marker is absent
+        return

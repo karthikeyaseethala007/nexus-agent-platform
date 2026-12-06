@@ -33,13 +33,20 @@ from src.telephony.persistence import (
 from src.telephony.twilio_adapter import TwilioAdapter
 from src.telephony.twilio_validator import TwilioRequestValidator
 
-from src.core.db_config import get_runtime_db_url
+from src.core.db_config import (
+    assert_isolated_test_db_url,
+    assert_scratch_db_marker_on_connection,
+    get_runtime_db_url,
+)
 
 @pytest.fixture
 def test_repo():
     if psycopg is not None:
         try:
-            return PostgresTelephonyRepository(get_runtime_db_url())
+            runtime_url = assert_isolated_test_db_url(get_runtime_db_url(), label="NEXUS_DB_RUNTIME_URL")
+            with psycopg.connect(runtime_url, autocommit=True) as conn:
+                assert_scratch_db_marker_on_connection(conn)
+            return PostgresTelephonyRepository(runtime_url)
         except Exception:
             pass
     return SqliteTelephonyRepository(":memory:")

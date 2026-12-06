@@ -401,3 +401,108 @@ def test_privileged_service_context_enforces_guard_and_marker_offline(monkeypatc
     with repo.privileged_service_context("test_svc", maintenance_conninfo=base_maint) as cur:
         assert cur is not None
     assert identity_checked == [True]
+
+
+def test_model_repo_privileged_service_context_enforces_guard_and_marker_offline(monkeypatch):
+    from src.core.model_persistence import PostgresModelRepository
+    import src.core.model_persistence as mp
+
+    base_maint = "postgresql://nexus_maintenance:MaintPass1@127.0.0.1:5433/nexus_integration_test"
+    bad_maint = "postgresql://nexus_maintenance:MaintPass1@127.0.0.1:5433/nexus_prod"
+
+    monkeypatch.setenv("NEXUS_ALLOW_DESTRUCTIVE_TEST_DB", "1")
+    repo = PostgresModelRepository.__new__(PostgresModelRepository)
+    repo.pg_uri = "postgresql://nexus_app:AppPass1@127.0.0.1:5433/nexus_integration_test"
+    repo.maintenance_pg_uri = bad_maint
+
+    # 1. Non-scratch DB refused before psycopg.connect
+    connect_calls = []
+    monkeypatch.setattr(mp.psycopg, "connect", lambda *a, **kw: connect_calls.append(a))
+    with pytest.raises(RuntimeDatabaseIdentityError, match="nexus_integration_test"):
+        with repo.privileged_service_context("model_svc"):
+            pass
+    assert connect_calls == []
+
+    # 2. Valid scratch URL + missing marker on fake connection fails closed
+    class _FakeCursor:
+        def __init__(self, marker_ok: bool) -> None:
+            self.marker_ok = marker_ok
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql: str, params=None) -> None:
+            if "nexus_scratch_marker" in sql and not self.marker_ok:
+                raise RuntimeError('relation "nexus_scratch_marker" does not exist')
+
+        def fetchone(self):
+            return (SCRATCH_MARKER_VALUE,) if self.marker_ok else None
+
+    class _FakeConn:
+        def __init__(self, marker_ok: bool) -> None:
+            self.marker_ok = marker_ok
+
+        def cursor(self, **kwargs):
+            return _FakeCursor(self.marker_ok)
+
+        def transaction(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(mp.psycopg, "connect", lambda *a, **kw: _FakeConn(marker_ok=False))
+    with pytest.raises(RuntimeDatabaseIdentityError, match="nexus_scratch_marker"):
+        with repo.privileged_service_context("model_svc", maintenance_uri=base_maint):
+            pass
+
+    # 3. Valid scratch URL + valid marker reaches verify_maintenance_identity
+    monkeypatch.setattr(mp.psycopg, "connect", lambda *a, **kw: _FakeConn(marker_ok=True))
+    identity_checked = []
+    monkeypatch.setattr(mp, "verify_maintenance_identity", lambda c: identity_checked.append(True))
+    with repo.privileged_service_context("model_svc", maintenance_uri=base_maint) as cur:
+        assert cur is not None
+    assert identity_checked == [True]
+
+
+def test_conftest_and_fault_injection_gating_offline(monkeypatch):
+    import tests.conftest as cf
+    import tests.test_phase2c_fault_injection as fi
+    from src.telephony.persistence import SqliteTelephonyRepository
+
+    # Export fake non-scratch migration and runtime URLs
+    monkeypatch.setenv("NEXUS_ALLOW_DESTRUCTIVE_TEST_DB", "1")
+    monkeypatch.setenv("NEXUS_DB_MIGRATION_URL", "postgresql://nexus_admin:FakePass1@prod-db:5432/nexus_prod")
+    monkeypatch.setenv("NEXUS_DB_RUNTIME_URL", "postgresql://nexus_app:FakePass2@prod-db:5432/nexus_prod")
+
+    connect_calls = []
+    mig_calls = []
+    monkeypatch.setattr(cf.psycopg, "connect", lambda *a, **kw: connect_calls.append(a))
+    monkeypatch.setattr(cf, "apply_schema_migrations", lambda url: mig_calls.append(url))
+    monkeypatch.setattr(fi.psycopg, "connect", lambda *a, **kw: connect_calls.append(a))
+
+    # conftest fixture must neither connect nor run apply_schema_migrations
+    cf.ensure_voice_schema_migrations.__wrapped__() if hasattr(cf.ensure_voice_schema_migrations, "__wrapped__") else None
+    assert connect_calls == []
+    assert mig_calls == []
+
+    # Fault-injection test_repo must not connect to fake prod-db and must fall back to SqliteTelephonyRepository
+    repo_fn = getattr(fi.test_repo, "__wrapped__", fi.test_repo)
+    repo = repo_fn()
+    assert isinstance(repo, SqliteTelephonyRepository)
+    assert connect_calls == []
