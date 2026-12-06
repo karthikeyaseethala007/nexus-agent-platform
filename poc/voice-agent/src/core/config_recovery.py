@@ -205,6 +205,8 @@ class OCIVaultSecretProvider:
         profile: str = "DEFAULT",
         secrets_client: Optional[Any] = None,
         vaults_client: Optional[Any] = None,
+        timeout: Tuple[float, float] = (5.0, 15.0),
+        max_retry_attempts: int = 3,
     ) -> None:
         self.auth_mode = (
             auth_mode
@@ -216,6 +218,8 @@ class OCIVaultSecretProvider:
             raise ConfigurationRecoveryError(f"Unsupported OCI auth mode '{self.auth_mode}'.")
         self.config_file = config_file or os.environ.get("NEXUS_OCI_CONFIG_FILE") or "~/.oci/config"
         self.profile = profile
+        self.timeout = (float(timeout[0]), float(timeout[1]))
+        self.max_retry_attempts = max(1, int(max_retry_attempts))
         self._secrets_client = secrets_client
         self._vaults_client = vaults_client
 
@@ -225,6 +229,16 @@ class OCIVaultSecretProvider:
     def _init_oci_clients(self) -> None:
         if oci is None:
             raise ConfigurationRecoveryError("oci Python SDK is not installed.")
+        client_kwargs: Dict[str, Any] = {"timeout": self.timeout}
+        retry_mod = getattr(oci, "retry", None)
+        if retry_mod is not None and hasattr(retry_mod, "RetryStrategyBuilder"):
+            client_kwargs["retry_strategy"] = retry_mod.RetryStrategyBuilder(
+                max_attempts_check=True,
+                max_attempts=self.max_retry_attempts,
+                total_elapsed_time_check=True,
+                total_elapsed_time_seconds=20,
+                service_error_check=True,
+            ).get_retry_strategy()
         try:
             if self.auth_mode == "config_file":
                 expanded = os.path.expanduser(self.config_file)
@@ -232,21 +246,21 @@ class OCIVaultSecretProvider:
                     raise ConfigurationRecoveryError(f"OCI config file not found at {expanded}.")
                 cfg = oci.config.from_file(file_location=expanded, profile_name=self.profile)
                 if self._secrets_client is None:
-                    self._secrets_client = oci.secrets.SecretsClient(cfg)
+                    self._secrets_client = oci.secrets.SecretsClient(cfg, **client_kwargs)
                 if self._vaults_client is None:
-                    self._vaults_client = oci.vault.VaultsClient(cfg)
+                    self._vaults_client = oci.vault.VaultsClient(cfg, **client_kwargs)
             elif self.auth_mode == "instance_principal":
                 signer = oci.auth.signers.InstancePrincipalsSecurityTokenSigner()
                 if self._secrets_client is None:
-                    self._secrets_client = oci.secrets.SecretsClient({}, signer=signer)
+                    self._secrets_client = oci.secrets.SecretsClient({}, signer=signer, **client_kwargs)
                 if self._vaults_client is None:
-                    self._vaults_client = oci.vault.VaultsClient({}, signer=signer)
+                    self._vaults_client = oci.vault.VaultsClient({}, signer=signer, **client_kwargs)
             elif self.auth_mode == "workload_identity":
                 signer = oci.auth.signers.OkeWorkloadIdentityAuthenticationDetailsProvider()
                 if self._secrets_client is None:
-                    self._secrets_client = oci.secrets.SecretsClient({}, signer=signer)
+                    self._secrets_client = oci.secrets.SecretsClient({}, signer=signer, **client_kwargs)
                 if self._vaults_client is None:
-                    self._vaults_client = oci.vault.VaultsClient({}, signer=signer)
+                    self._vaults_client = oci.vault.VaultsClient({}, signer=signer, **client_kwargs)
         except ConfigurationRecoveryError:
             raise
         except Exception as exc:

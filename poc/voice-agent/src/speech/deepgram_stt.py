@@ -62,6 +62,9 @@ class DeepgramSTT(BaseSTT):
         max_audio_duration_sec: Optional[float] = None,
         channels: int = 1,
         sample_width_bytes: int = 2,
+        connect_timeout_sec: float = 10.0,
+        send_timeout_sec: float = 5.0,
+        recv_timeout_sec: float = 30.0,
     ):
         self.model = model
         self.language = language
@@ -90,6 +93,9 @@ class DeepgramSTT(BaseSTT):
         self._last_error: Optional[BaseException] = None
         self._last_failure_reason: Optional[str] = None
         self._closing: bool = False
+        self.connect_timeout_sec = max(0.01, float(connect_timeout_sec))
+        self.send_timeout_sec = max(0.01, float(send_timeout_sec))
+        self.recv_timeout_sec = max(0.01, float(recv_timeout_sec))
 
     @property
     def audio_duration_sec(self) -> float:
@@ -203,9 +209,15 @@ class DeepgramSTT(BaseSTT):
         headers = {"Authorization": f"Token {self._api_key}"}
 
         try:
-            self._ws = await websockets.connect(url, additional_headers=headers)
+            self._ws = await asyncio.wait_for(
+                websockets.connect(url, additional_headers=headers),
+                timeout=self.connect_timeout_sec,
+            )
             self.is_connected = True
             self._receive_task = asyncio.create_task(self._receive_loop())
+        except asyncio.CancelledError:
+            self.is_connected = False
+            raise
         except Exception as e:
             self.is_connected = False
             self._record_sanitized_failure("INIT_FAILED", e)
@@ -218,7 +230,7 @@ class DeepgramSTT(BaseSTT):
         """Reads transcript frames from Deepgram WebSocket."""
         try:
             while self.is_connected and self._ws:
-                msg = await self._ws.recv()
+                msg = await asyncio.wait_for(self._ws.recv(), timeout=self.recv_timeout_sec)
                 if not isinstance(msg, str):
                     continue
                 try:
@@ -251,9 +263,19 @@ class DeepgramSTT(BaseSTT):
                     await self._queue.put(res)
         except asyncio.CancelledError:
             raise
+        except asyncio.TimeoutError as exc:
+            self.is_connected = False
+            self._record_sanitized_failure("RECEIVE_TIMEOUT", exc)
+            self._last_error = DeepgramTransportError(
+                f"Deepgram STT receive timed out after {self.recv_timeout_sec}s",
+                error_code="DEEPGRAM_RECEIVE_TIMEOUT",
+            )
         except websockets.ConnectionClosed as exc:
             self.is_connected = False
             self._record_sanitized_failure("WS_CLOSED", exc)
+            self._last_error = DeepgramConnectionClosedError(
+                f"Deepgram STT WebSocket closed during receive ({type(exc).__name__})."
+            )
         except Exception as exc:
             self.is_connected = False
             self._record_sanitized_failure("RECEIVE_ERROR", exc)
@@ -283,13 +305,22 @@ class DeepgramSTT(BaseSTT):
         self._attempted_audio_bytes += chunk_len
         self._total_audio_bytes += chunk_len
         try:
-            await self._ws.send(chunk)
+            await asyncio.wait_for(self._ws.send(chunk), timeout=self.send_timeout_sec)
         except asyncio.CancelledError:
             self._ambiguous_audio_bytes += chunk_len
             self.is_connected = False
             self._record_sanitized_failure("SEND_CANCELLED")
             await self._cleanup_connection(send_close_stream=False)
             raise
+        except asyncio.TimeoutError as exc:
+            self._ambiguous_audio_bytes += chunk_len
+            self.is_connected = False
+            self._record_sanitized_failure("SEND_TIMEOUT", exc)
+            await self._cleanup_connection(send_close_stream=False)
+            raise DeepgramTransportError(
+                f"Deepgram STT WebSocket send timed out after {self.send_timeout_sec}s.",
+                error_code="DEEPGRAM_SEND_TIMEOUT",
+            ) from exc
         except websockets.ConnectionClosed as exc:
             self._ambiguous_audio_bytes += chunk_len
             self.is_connected = False
@@ -343,8 +374,8 @@ class DeepgramSTT(BaseSTT):
             if ws is not None:
                 try:
                     if send_close_stream:
-                        await ws.send(json.dumps({"type": "CloseStream"}))
-                    await ws.close()
+                        await asyncio.wait_for(ws.send(json.dumps({"type": "CloseStream"})), timeout=2.0)
+                    await asyncio.wait_for(ws.close(), timeout=2.0)
                 except Exception:
                     pass
         finally:

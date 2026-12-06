@@ -27,6 +27,9 @@ class ElevenLabsTTS(BaseTTS):
         sample_rate: int = 24000,
         api_key_env: str = "ELEVENLABS_API_KEY",
         api_key: Optional[str] = None,
+        connect_timeout_sec: float = 10.0,
+        send_timeout_sec: float = 5.0,
+        recv_timeout_sec: float = 30.0,
     ):
         self.model_id = model_id
         self.voice_id = voice_id
@@ -36,6 +39,9 @@ class ElevenLabsTTS(BaseTTS):
         self.is_connected = False
         self._interrupted = False
         self._ws: Optional[websockets.WebSocketClientProtocol] = None
+        self.connect_timeout_sec = max(0.01, float(connect_timeout_sec))
+        self.send_timeout_sec = max(0.01, float(send_timeout_sec))
+        self.recv_timeout_sec = max(0.01, float(recv_timeout_sec))
 
     def get_connection_url(self) -> str:
         return f"{self.ELEVENLABS_WSS_BASE}/{self.voice_id}/stream-input?model_id={self.model_id}"
@@ -58,7 +64,10 @@ class ElevenLabsTTS(BaseTTS):
         headers = {"xi-api-key": self._api_key}
 
         try:
-            self._ws = await websockets.connect(url, additional_headers=headers)
+            self._ws = await asyncio.wait_for(
+                websockets.connect(url, additional_headers=headers),
+                timeout=self.connect_timeout_sec,
+            )
             self.is_connected = True
             self._interrupted = False
 
@@ -68,10 +77,15 @@ class ElevenLabsTTS(BaseTTS):
                 "voice_settings": {"stability": 0.5, "similarity_boost": 0.8},
                 "generation_config": {"chunk_length_schedule": [120, 160, 250, 290]},
             }
-            await self._ws.send(json.dumps(bos_packet))
+            await asyncio.wait_for(self._ws.send(json.dumps(bos_packet)), timeout=self.send_timeout_sec)
+        except asyncio.CancelledError:
+            self.is_connected = False
+            await self._close_ws_silently()
+            raise
         except Exception as e:
             self.is_connected = False
-            raise ConnectionError(f"Failed to connect to ElevenLabs streaming WebSocket: {e}") from e
+            await self._close_ws_silently()
+            raise ConnectionError(f"Failed to connect to ElevenLabs streaming WebSocket: {type(e).__name__}") from e
 
     async def synthesize_stream(self, text: str) -> AsyncIterator[TTSAudioChunk]:
         if not self.is_connected or not self._ws:
@@ -84,14 +98,14 @@ class ElevenLabsTTS(BaseTTS):
                 "text": text + " ",
                 "try_trigger_generation": True,
             }
-            await self._ws.send(json.dumps(chunk_payload))
+            await asyncio.wait_for(self._ws.send(json.dumps(chunk_payload)), timeout=self.send_timeout_sec)
 
             # Send End-of-Stream (EOS) packet
             eos_payload = {"text": ""}
-            await self._ws.send(json.dumps(eos_payload))
+            await asyncio.wait_for(self._ws.send(json.dumps(eos_payload)), timeout=self.send_timeout_sec)
 
             while not self._interrupted:
-                msg = await self._ws.recv()
+                msg = await asyncio.wait_for(self._ws.recv(), timeout=self.recv_timeout_sec)
                 if isinstance(msg, str):
                     data = json.loads(msg)
                     b64_audio = data.get("audio")
@@ -107,19 +121,36 @@ class ElevenLabsTTS(BaseTTS):
                         )
                     if is_final:
                         break
-        except (websockets.ConnectionClosed, asyncio.CancelledError):
-            pass
+        except asyncio.CancelledError:
+            raise
+        except asyncio.TimeoutError as exc:
+            self.is_connected = False
+            await self._close_ws_silently()
+            raise TimeoutError("ElevenLabs TTS WebSocket operation timed out") from exc
+        except websockets.ConnectionClosed as exc:
+            self.is_connected = False
+            await self._close_ws_silently()
+            raise ConnectionError(f"ElevenLabs TTS WebSocket closed ({type(exc).__name__})") from exc
+
+    async def _close_ws_silently(self) -> None:
+        ws = self._ws
+        self._ws = None
+        if ws is not None:
+            try:
+                await asyncio.wait_for(ws.close(), timeout=2.0)
+            except Exception:
+                pass
 
     async def interrupt(self) -> None:
-        """Interrupts playback immediately."""
+        """Interrupts playback immediately and signals end-of-stream per ElevenLabs WS protocol."""
         self._interrupted = True
+        if self._ws and self.is_connected:
+            try:
+                await asyncio.wait_for(self._ws.send(json.dumps({"text": ""})), timeout=min(self.send_timeout_sec, 2.0))
+            except Exception:
+                pass
 
     async def close(self) -> None:
         self.is_connected = False
         self._interrupted = True
-        if self._ws:
-            try:
-                await self._ws.close()
-            except Exception:
-                pass
-            self._ws = None
+        await self._close_ws_silently()

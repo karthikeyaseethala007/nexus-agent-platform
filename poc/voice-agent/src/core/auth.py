@@ -14,12 +14,13 @@ Provides:
 from __future__ import annotations
 
 import abc
+import json
 import logging
 import os
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Sequence, Tuple
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 try:
     import jwt
@@ -48,6 +49,7 @@ DEFAULT_ALGORITHM = "HS256"
 
 DEFAULT_OIDC_AUDIENCE = "nexus-api"
 DEFAULT_OIDC_ALGORITHM = "RS256"
+DEFAULT_TENANT_CLAIM = "tenant_id"
 MAX_ALLOWED_CLOCK_SKEW_SEC = 5.0
 DEFAULT_MAX_TOKEN_TTL_SEC = 3600.0
 
@@ -720,28 +722,31 @@ class OIDCPrincipalAuthenticator:
 def build_oidc_authenticator_from_env(
     revocation_store: Optional[JTIRevocationStore] = None,
     http_client: Optional[Any] = None,
+    env: Optional[Mapping[str, str]] = None,
 ) -> Optional[OIDCPrincipalAuthenticator]:
     """Builds Keycloak OIDC/JWKS authenticator from canonical NEXUS_OIDC_* environment vars."""
-    issuer = (os.environ.get("NEXUS_OIDC_ISSUER") or "").strip()
-    jwks_url = (os.environ.get("NEXUS_OIDC_JWKS_URL") or "").strip()
+    source_env = env if env is not None else os.environ
+    issuer = (source_env.get("NEXUS_OIDC_ISSUER") or "").strip()
+    jwks_url = (source_env.get("NEXUS_OIDC_JWKS_URL") or "").strip()
     if not issuer and not jwks_url:
         return None
     if not issuer or not jwks_url:
         raise AuthenticationBoundaryNotConfiguredError(
             "Both NEXUS_OIDC_ISSUER and NEXUS_OIDC_JWKS_URL must be configured together."
         )
-    tenant_claim = (os.environ.get("NEXUS_OIDC_TENANT_CLAIM") or DEFAULT_TENANT_CLAIM).strip()
+    tenant_claim = (source_env.get("NEXUS_OIDC_TENANT_CLAIM") or DEFAULT_TENANT_CLAIM).strip()
     if tenant_claim != DEFAULT_TENANT_CLAIM:
         raise AuthenticationBoundaryNotConfiguredError(
             f"DEC-003 violation: canonical tenant claim must be '{DEFAULT_TENANT_CLAIM}', got '{tenant_claim}'."
         )
-    raw_algs = (os.environ.get("NEXUS_OIDC_ALLOWED_ALGORITHMS") or DEFAULT_OIDC_ALGORITHM).strip()
+    raw_algs = (source_env.get("NEXUS_OIDC_ALLOWED_ALGORITHMS") or DEFAULT_OIDC_ALGORITHM).strip()
     allowed_algorithms = tuple(a.strip().upper() for a in raw_algs.split(",") if a.strip())
-    audience = (os.environ.get("NEXUS_OIDC_AUDIENCE") or DEFAULT_OIDC_AUDIENCE).strip()
+    audience = (source_env.get("NEXUS_OIDC_AUDIENCE") or DEFAULT_OIDC_AUDIENCE).strip()
     resolver = JWKSKeyResolver(jwks_url=jwks_url, http_client=http_client)
     store = revocation_store
-    if store is None and (os.environ.get("NEXUS_REDIS_URL") or "").strip():
-        store = RedisJTIRevocationStore()
+    redis_url = (source_env.get("NEXUS_REDIS_URL") or "").strip()
+    if store is None and redis_url:
+        store = RedisJTIRevocationStore(redis_url=redis_url)
     return OIDCPrincipalAuthenticator(
         issuer=issuer,
         jwks_resolver=resolver,

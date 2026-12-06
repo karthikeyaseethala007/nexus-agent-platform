@@ -36,6 +36,9 @@ class CartesiaTTS(BaseTTS):
         api_key: Optional[str] = None,
         credit_tracker: Optional[CartesiaSessionCreditTracker] = None,
         transport_mode: TransportMode = TransportMode.LIVE,
+        connect_timeout_sec: float = 10.0,
+        send_timeout_sec: float = 5.0,
+        recv_timeout_sec: float = 30.0,
     ):
         self.model_id = model_id
         self.voice_id = voice_id
@@ -49,6 +52,9 @@ class CartesiaTTS(BaseTTS):
         self._interrupted = False
         self._ws: Optional[websockets.WebSocketClientProtocol] = None
         self._active_context_id: Optional[str] = None
+        self.connect_timeout_sec = max(0.01, float(connect_timeout_sec))
+        self.send_timeout_sec = max(0.01, float(send_timeout_sec))
+        self.recv_timeout_sec = max(0.01, float(recv_timeout_sec))
 
     def build_payload(self, text: str, context_id: Optional[str] = None) -> dict:
         """Constructs Cartesia streaming JSON payload."""
@@ -107,9 +113,15 @@ class CartesiaTTS(BaseTTS):
         url = self.build_ws_url()
         ws_headers = self.build_ws_headers()
         try:
-            self._ws = await websockets.connect(url, additional_headers=ws_headers)
+            self._ws = await asyncio.wait_for(
+                websockets.connect(url, additional_headers=ws_headers),
+                timeout=self.connect_timeout_sec,
+            )
             self.is_connected = True
             self._interrupted = False
+        except asyncio.CancelledError:
+            self.is_connected = False
+            raise
         except Exception as e:
             self.is_connected = False
             raise ConnectionError(f"Failed to connect to Cartesia streaming WebSocket: {type(e).__name__}") from e
@@ -133,9 +145,9 @@ class CartesiaTTS(BaseTTS):
         completed_cleanly = False
 
         try:
-            await self._ws.send(json.dumps(payload))
+            await asyncio.wait_for(self._ws.send(json.dumps(payload)), timeout=self.send_timeout_sec)
             while not self._interrupted:
-                msg = await self._ws.recv()
+                msg = await asyncio.wait_for(self._ws.recv(), timeout=self.recv_timeout_sec)
                 if isinstance(msg, bytes):
                     # Binary PCM chunk
                     yield TTSAudioChunk(
@@ -167,8 +179,16 @@ class CartesiaTTS(BaseTTS):
                             is_final=False,
                             format=self.encoding,
                         )
-        except (websockets.ConnectionClosed, asyncio.CancelledError):
-            pass
+        except asyncio.CancelledError:
+            raise
+        except asyncio.TimeoutError as exc:
+            self.is_connected = False
+            await self._close_ws_silently()
+            raise TimeoutError("Cartesia TTS WebSocket operation timed out") from exc
+        except websockets.ConnectionClosed as exc:
+            self.is_connected = False
+            await self._close_ws_silently()
+            raise ConnectionError(f"Cartesia TTS WebSocket closed ({type(exc).__name__})") from exc
         finally:
             self._active_context_id = None
             if self.credit_tracker is not None and turn_res is not None:
@@ -180,13 +200,22 @@ class CartesiaTTS(BaseTTS):
                     outcome = ReservationOutcome.AMBIGUOUS
                 self.credit_tracker.finalize_turn(turn_id=turn_res.turn_id, outcome=outcome)
 
+    async def _close_ws_silently(self) -> None:
+        ws = self._ws
+        self._ws = None
+        if ws is not None:
+            try:
+                await asyncio.wait_for(ws.close(), timeout=2.0)
+            except Exception:
+                pass
+
     async def interrupt(self) -> None:
         """Flushes ongoing speech and cancels Cartesia synthesis context."""
         self._interrupted = True
         if self._ws and self._active_context_id:
             try:
                 cancel_payload = {"context_id": self._active_context_id, "cancel": True}
-                await self._ws.send(json.dumps(cancel_payload))
+                await asyncio.wait_for(self._ws.send(json.dumps(cancel_payload)), timeout=min(self.send_timeout_sec, 2.0))
             except Exception:
                 pass
             self._active_context_id = None
@@ -194,9 +223,4 @@ class CartesiaTTS(BaseTTS):
     async def close(self) -> None:
         self.is_connected = False
         self._interrupted = True
-        if self._ws:
-            try:
-                await self._ws.close()
-            except Exception:
-                pass
-            self._ws = None
+        await self._close_ws_silently()

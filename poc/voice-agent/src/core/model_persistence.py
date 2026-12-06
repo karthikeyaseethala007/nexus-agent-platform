@@ -675,39 +675,55 @@ class PostgresModelRepository:
             self.assert_runtime_identity()
 
         if use_pool and ConnectionPool is not None:
+            pool = None
             try:
-                self._pool = ConnectionPool(
+                pool = ConnectionPool(
                     self.pg_uri,
                     min_size=self.pool_min_size,
                     max_size=self.pool_max_size,
                     timeout=self.pool_timeout,
+                    max_lifetime=1800.0,
+                    max_idle=300.0,
+                    reconnect_timeout=30.0,
+                    check=ConnectionPool.check_connection,
                     open=True,
-                    kwargs={"autocommit": False},
+                    kwargs={"autocommit": False, "prepare_threshold": None},
                 )
-                self._pool.wait(timeout=self.pool_timeout)
+                pool.wait(timeout=self.pool_timeout)
+                self._pool = pool
             except Exception as exc:
+                if pool is not None:
+                    try:
+                        pool.close()
+                    except Exception:
+                        pass
+                self._pool = None
                 raise RuntimeDatabaseIdentityError(
                     f"Model repository pool initialization failed ({self.redacted_uri}): {redact_exception_message(exc)}"
                 ) from exc
 
-        loaded_wrapped_keks = wrapped_keks
-        loaded_revoked: set[str] = set()
-        loaded_active_version = kek_version
-        if bootstrap_keks_from_db:
-            loaded_wrapped_keks, loaded_revoked, db_active = self._fetch_db_kek_versions()
-            if db_active:
-                loaded_active_version = db_active
+        try:
+            loaded_wrapped_keks = wrapped_keks
+            loaded_revoked: set[str] = set()
+            loaded_active_version = kek_version
+            if bootstrap_keks_from_db:
+                loaded_wrapped_keks, loaded_revoked, db_active = self._fetch_db_kek_versions()
+                if db_active:
+                    loaded_active_version = db_active
 
-        self.crypto = EnvelopeEncryptionEngine(
-            master_kek=master_kek,
-            kek_version=loaded_active_version,
-            kms_provider=kms_provider,
-            wrapped_master_kek=wrapped_master_kek,
-            kms_key_resource_id=kms_key_resource_id,
-            wrapped_keks=loaded_wrapped_keks,
-            revoked_kek_versions=loaded_revoked,
-            allow_legacy_v1_read=allow_legacy_v1_read,
-        )
+            self.crypto = EnvelopeEncryptionEngine(
+                master_kek=master_kek,
+                kek_version=loaded_active_version,
+                kms_provider=kms_provider,
+                wrapped_master_kek=wrapped_master_kek,
+                kms_key_resource_id=kms_key_resource_id,
+                wrapped_keks=loaded_wrapped_keks,
+                revoked_kek_versions=loaded_revoked,
+                allow_legacy_v1_read=allow_legacy_v1_read,
+            )
+        except Exception:
+            self.close()
+            raise
 
     @classmethod
     def for_maintenance_only(cls, maintenance_pg_uri: str) -> "PostgresModelRepository":

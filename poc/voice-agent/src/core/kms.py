@@ -17,9 +17,10 @@ import abc
 import base64
 import logging
 import os
+import re
 import secrets
 from dataclasses import dataclass
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -267,6 +268,8 @@ class OCIVaultKMSProvider(KMSProvider):
     (live OCI requests are prohibited unless explicitly running in an authorized OCI environment).
     """
 
+    _OCID_RE = re.compile(r"^ocid1\.[a-z0-9_-]+(?:\.[a-z0-9_.-]*){2,}$", re.IGNORECASE)
+
     def __init__(
         self,
         key_id: Optional[str] = None,
@@ -278,11 +281,17 @@ class OCIVaultKMSProvider(KMSProvider):
         crypto_client: Optional[Any] = None,
         management_client: Optional[Any] = None,
         logging_context: Optional[Dict[str, str]] = None,
+        timeout: Tuple[float, float] = (5.0, 15.0),
+        max_retry_attempts: int = 3,
+        allowed_key_ids: Optional[Sequence[str]] = None,
     ):
         self.key_id = (key_id or os.environ.get("NEXUS_OCI_KMS_KEY_ID") or "").strip()
         self.crypto_endpoint = (crypto_endpoint or os.environ.get("NEXUS_OCI_KMS_CRYPTO_ENDPOINT") or "").strip()
         self.management_endpoint = (management_endpoint or os.environ.get("NEXUS_OCI_KMS_MGMT_ENDPOINT") or "").strip()
         self.logging_context = logging_context or {"service": "nexus-agent-platform"}
+        self.timeout = (float(timeout[0]), float(timeout[1]))
+        self.max_retry_attempts = max(1, int(max_retry_attempts))
+        self._allowed_key_ids = frozenset(k.strip() for k in allowed_key_ids if k and k.strip()) if allowed_key_ids is not None else None
 
         for legacy_var, legacy_val in os.environ.items():
             if (legacy_var.startswith("OCI_VAULT_") or legacy_var == "OCI_KMS_AUTH_MODE") and legacy_val.strip():
@@ -290,10 +299,12 @@ class OCIVaultKMSProvider(KMSProvider):
                     f"Legacy variable '{legacy_var}' is unsupported; use canonical NEXUS_OCI_KMS_* variables."
                 )
 
-        if not self.key_id or not self.key_id.startswith("ocid1."):
+        if not self.key_id or not self._OCID_RE.fullmatch(self.key_id):
             raise KMSConfigurationError(
                 "Valid NEXUS_OCI_KMS_KEY_ID (OCID starting with 'ocid1.') is required for OCIVaultKMSProvider."
             )
+        if self._allowed_key_ids is not None and self.key_id not in self._allowed_key_ids:
+            raise KMSConfigurationError("Configured key_id is outside allowed_key_ids boundary.")
 
         if crypto_client is not None and management_client is not None:
             self._crypto_client = crypto_client
@@ -315,26 +326,44 @@ class OCIVaultKMSProvider(KMSProvider):
             or os.environ.get("NEXUS_OCI_AUTH_MODE")
             or "instance_principal"
         ).strip().lower()
+        client_kwargs: Dict[str, Any] = {"timeout": self.timeout}
+        retry_mod = getattr(oci, "retry", None)
+        if retry_mod is not None and hasattr(retry_mod, "RetryStrategyBuilder"):
+            client_kwargs["retry_strategy"] = retry_mod.RetryStrategyBuilder(
+                max_attempts_check=True,
+                max_attempts=self.max_retry_attempts,
+                total_elapsed_time_check=True,
+                total_elapsed_time_seconds=20,
+                service_error_check=True,
+            ).get_retry_strategy()
         try:
             if mode == "config_file":
-                cfg = oci.config.from_file(file_location=config_file or "~/.oci/config", profile_name=profile)
-                self._crypto_client = oci.key_management.KmsCryptoClient(cfg, service_endpoint=self.crypto_endpoint)
-                self._mgmt_client = oci.key_management.KmsManagementClient(cfg, service_endpoint=self.management_endpoint)
+                raw_cfg_file = (config_file or os.environ.get("NEXUS_OCI_CONFIG_FILE") or "~/.oci/config").strip()
+                resolved_cfg_file = os.path.expanduser(raw_cfg_file)
+                if not os.path.exists(resolved_cfg_file):
+                    raise KMSConfigurationError(f"OCI config file not found at {resolved_cfg_file}.")
+                cfg = oci.config.from_file(file_location=resolved_cfg_file, profile_name=profile)
+                self._crypto_client = oci.key_management.KmsCryptoClient(
+                    cfg, service_endpoint=self.crypto_endpoint, **client_kwargs
+                )
+                self._mgmt_client = oci.key_management.KmsManagementClient(
+                    cfg, service_endpoint=self.management_endpoint, **client_kwargs
+                )
             elif mode == "instance_principal":
                 signer = oci.auth.signers.InstancePrincipalsSecurityTokenSigner()
                 self._crypto_client = oci.key_management.KmsCryptoClient(
-                    {}, signer=signer, service_endpoint=self.crypto_endpoint
+                    {}, signer=signer, service_endpoint=self.crypto_endpoint, **client_kwargs
                 )
                 self._mgmt_client = oci.key_management.KmsManagementClient(
-                    {}, signer=signer, service_endpoint=self.management_endpoint
+                    {}, signer=signer, service_endpoint=self.management_endpoint, **client_kwargs
                 )
             elif mode == "workload_identity":
                 signer = oci.auth.signers.OkeWorkloadIdentityAuthenticationDetailsProvider()
                 self._crypto_client = oci.key_management.KmsCryptoClient(
-                    {}, signer=signer, service_endpoint=self.crypto_endpoint
+                    {}, signer=signer, service_endpoint=self.crypto_endpoint, **client_kwargs
                 )
                 self._mgmt_client = oci.key_management.KmsManagementClient(
-                    {}, signer=signer, service_endpoint=self.management_endpoint
+                    {}, signer=signer, service_endpoint=self.management_endpoint, **client_kwargs
                 )
             else:
                 raise KMSConfigurationError(f"Unsupported OCI auth mode '{mode}'.")
@@ -342,6 +371,14 @@ class OCIVaultKMSProvider(KMSProvider):
             raise
         except Exception as exc:
             raise KMSUnavailableError(f"Failed to initialize OCI Vault KMS clients: {type(exc).__name__}") from exc
+
+    def _validate_key_id(self, key_id: Optional[str]) -> str:
+        target = (key_id if key_id is not None else self.key_id).strip()
+        if not target or not self._OCID_RE.fullmatch(target):
+            raise KMSConfigurationError("Invalid OCI KMS key_id: valid 'ocid1.*' OCID is required.")
+        if self._allowed_key_ids is not None and target not in self._allowed_key_ids:
+            raise KMSConfigurationError("Requested OCI KMS key_id is outside allowed_key_ids boundary.")
+        return target
 
     @staticmethod
     def _build_associated_data(encryption_context: Optional[Dict[str, str]]) -> Optional[Dict[str, str]]:
@@ -354,7 +391,7 @@ class OCIVaultKMSProvider(KMSProvider):
         key_id: Optional[str] = None,
         encryption_context: Optional[Dict[str, str]] = None,
     ) -> GeneratedDataKey:
-        target_key = key_id or self.key_id
+        target_key = self._validate_key_id(key_id)
         try:
             if oci is not None:
                 details = oci.key_management.models.GenerateKeyDetails(
@@ -370,7 +407,7 @@ class OCIVaultKMSProvider(KMSProvider):
             data = resp.data
             plaintext = base64.b64decode(data.plaintext)
             wrapped = data.ciphertext.encode("utf-8") if isinstance(data.ciphertext, str) else bytes(data.ciphertext)
-            ver = getattr(data, "key_version_id", None) or self.get_key_version(target_key)
+            ver = str(getattr(data, "key_version_id", None) or "unknown")
             return GeneratedDataKey(
                 plaintext_key=plaintext,
                 wrapped_key=wrapped,
@@ -386,7 +423,7 @@ class OCIVaultKMSProvider(KMSProvider):
         key_id: Optional[str] = None,
         encryption_context: Optional[Dict[str, str]] = None,
     ) -> WrappedKeyResult:
-        target_key = key_id or self.key_id
+        target_key = self._validate_key_id(key_id)
         try:
             b64_pt = base64.b64encode(plaintext_key).decode("ascii")
             details = oci.key_management.models.EncryptDataDetails(
@@ -398,7 +435,7 @@ class OCIVaultKMSProvider(KMSProvider):
             resp = self._crypto_client.encrypt(details)
             data = resp.data
             wrapped = data.ciphertext.encode("utf-8") if isinstance(data.ciphertext, str) else bytes(data.ciphertext)
-            ver = getattr(data, "key_version_id", None) or self.get_key_version(target_key)
+            ver = str(getattr(data, "key_version_id", None) or "unknown")
             return WrappedKeyResult(wrapped_key=wrapped, key_version=ver, key_id=target_key)
         except Exception as exc:
             raise KMSUnavailableError(f"OCI Vault wrap_key failed: {type(exc).__name__}") from exc
@@ -410,7 +447,7 @@ class OCIVaultKMSProvider(KMSProvider):
         key_version: Optional[str] = None,
         encryption_context: Optional[Dict[str, str]] = None,
     ) -> bytes:
-        target_key = key_id or self.key_id
+        target_key = self._validate_key_id(key_id)
         try:
             ct_str = wrapped_key.decode("utf-8") if isinstance(wrapped_key, (bytes, bytearray)) else str(wrapped_key)
             details = oci.key_management.models.DecryptDataDetails(
@@ -426,7 +463,7 @@ class OCIVaultKMSProvider(KMSProvider):
             raise KMSUnavailableError(f"OCI Vault unwrap_key failed: {type(exc).__name__}") from exc
 
     def get_key_version(self, key_id: Optional[str] = None) -> str:
-        target_key = key_id or self.key_id
+        target_key = self._validate_key_id(key_id)
         try:
             resp = self._mgmt_client.get_key(target_key)
             ver = getattr(resp.data, "current_key_version", None)
@@ -439,7 +476,7 @@ class OCIVaultKMSProvider(KMSProvider):
             raise KMSUnavailableError(f"OCI Vault get_key_version failed: {type(exc).__name__}") from exc
 
     def rotate_key(self, key_id: Optional[str] = None) -> str:
-        target_key = key_id or self.key_id
+        target_key = self._validate_key_id(key_id)
         try:
             resp = self._mgmt_client.create_key_version(target_key)
             ver = getattr(resp.data, "id", None)

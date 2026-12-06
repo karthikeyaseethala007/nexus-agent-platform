@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 from typing import Any, AsyncGenerator, Dict, List, Optional, Type
 from pydantic import BaseModel, ValidationError
@@ -616,6 +617,9 @@ class OpenRouterAdapter(BaseProviderAdapter):
         http_client: Optional[Any] = None,
         app_referer: str = "https://nexusagent.io",
         app_title: str = "Nexus Agent Platform",
+        max_retries: int = 2,
+        retry_base_delay_sec: float = 0.25,
+        max_retry_delay_sec: float = 5.0,
     ):
         super().__init__(ProviderType.OPENROUTER)
         self.base_url = base_url.rstrip("/")
@@ -626,6 +630,9 @@ class OpenRouterAdapter(BaseProviderAdapter):
         self.mock_network_transport = None
         self.app_referer = app_referer
         self.app_title = app_title
+        self.max_retries = max(0, int(max_retries))
+        self.retry_base_delay_sec = max(0.0, float(retry_base_delay_sec))
+        self.max_retry_delay_sec = max(0.0, float(max_retry_delay_sec))
 
     _MAX_RESPONSE_BYTES = 2 * 1024 * 1024
     _MAX_ERROR_BYTES = 64 * 1024
@@ -945,6 +952,24 @@ class OpenRouterAdapter(BaseProviderAdapter):
             return ProviderResponseError(f"OpenRouter Upstream Error ({status_code}): {safe_msg}")
         return ProviderResponseError(f"OpenRouter API Error ({status_code}): {safe_msg}")
 
+    @staticmethod
+    def _is_retryable_status(status_code: int) -> bool:
+        return status_code == 429 or (500 <= status_code < 600)
+
+    def _compute_retry_delay(self, headers: Any, attempt: int) -> float:
+        max_delay = self.max_retry_delay_sec
+        if headers is not None:
+            raw_ra = headers.get("retry-after") or headers.get("Retry-After")
+            if raw_ra is not None:
+                try:
+                    parsed = float(str(raw_ra).strip())
+                    if math.isfinite(parsed) and parsed >= 0.0:
+                        return min(parsed, max_delay)
+                except (TypeError, ValueError):
+                    pass
+        backoff = self.retry_base_delay_sec * (2 ** attempt)
+        return min(backoff, max_delay)
+
     async def execute_chat(self, request: ChatRequest, model_meta: ModelMetadata, credential: str) -> ChatResponse:
         if self.mock_network_transport:
             return await self.mock_network_transport(self, request, model_meta, credential)
@@ -955,13 +980,35 @@ class OpenRouterAdapter(BaseProviderAdapter):
         client = self._build_client()
         max_resp = getattr(self, "max_response_bytes", self._MAX_RESPONSE_BYTES)
         max_err = getattr(self, "max_error_bytes", self._MAX_ERROR_BYTES)
-        max_stream = getattr(self, "max_stream_bytes", self._MAX_STREAM_BYTES)
         try:
-            if hasattr(client, "stream"):
-                stream_kwargs: Dict[str, Any] = {"json": payload, "headers": headers}
-                if httpx is not None and isinstance(client, httpx.AsyncClient):
-                    stream_kwargs["follow_redirects"] = False
-                async with client.stream("POST", "/chat/completions", **stream_kwargs) as resp:
+            for attempt in range(self.max_retries + 1):
+                if hasattr(client, "stream"):
+                    stream_kwargs: Dict[str, Any] = {"json": payload, "headers": headers}
+                    if httpx is not None and isinstance(client, httpx.AsyncClient):
+                        stream_kwargs["follow_redirects"] = False
+                    async with client.stream("POST", "/chat/completions", **stream_kwargs) as resp:
+                        self._validate_no_redirect(resp)
+                        if resp.status_code >= 400:
+                            raw_err = await self._read_bounded_bytes(resp, max_err, "error response")
+                            err_text = raw_err.decode("utf-8", errors="replace")
+                            try:
+                                err_body = json.loads(err_text)
+                            except Exception:
+                                err_body = err_text
+                            if self._is_retryable_status(resp.status_code) and attempt < self.max_retries:
+                                delay = self._compute_retry_delay(getattr(resp, "headers", None), attempt)
+                                await asyncio.sleep(delay)
+                                continue
+                            raise self.normalize_error(resp.status_code, err_body)
+                        raw_body = await self._read_bounded_bytes(resp, max_resp, "response")
+                        data = json.loads(raw_body.decode("utf-8"))
+                        resp_headers = getattr(resp, "headers", None) or {}
+                        header_req_id = resp_headers.get("x-request-id") or request.request_id
+                else:
+                    post_kwargs: Dict[str, Any] = {"json": payload, "headers": headers}
+                    if httpx is not None and isinstance(client, httpx.AsyncClient):
+                        post_kwargs["follow_redirects"] = False
+                    resp = await client.post("/chat/completions", **post_kwargs)
                     self._validate_no_redirect(resp)
                     if resp.status_code >= 400:
                         raw_err = await self._read_bounded_bytes(resp, max_err, "error response")
@@ -970,33 +1017,20 @@ class OpenRouterAdapter(BaseProviderAdapter):
                             err_body = json.loads(err_text)
                         except Exception:
                             err_body = err_text
+                        if self._is_retryable_status(resp.status_code) and attempt < self.max_retries:
+                            delay = self._compute_retry_delay(getattr(resp, "headers", None), attempt)
+                            await asyncio.sleep(delay)
+                            continue
                         raise self.normalize_error(resp.status_code, err_body)
                     raw_body = await self._read_bounded_bytes(resp, max_resp, "response")
                     data = json.loads(raw_body.decode("utf-8"))
                     resp_headers = getattr(resp, "headers", None) or {}
                     header_req_id = resp_headers.get("x-request-id") or request.request_id
-            else:
-                post_kwargs: Dict[str, Any] = {"json": payload, "headers": headers}
-                if httpx is not None and isinstance(client, httpx.AsyncClient):
-                    post_kwargs["follow_redirects"] = False
-                resp = await client.post("/chat/completions", **post_kwargs)
-                self._validate_no_redirect(resp)
-                if resp.status_code >= 400:
-                    raw_err = await self._read_bounded_bytes(resp, max_err, "error response")
-                    err_text = raw_err.decode("utf-8", errors="replace")
-                    try:
-                        err_body = json.loads(err_text)
-                    except Exception:
-                        err_body = err_text
-                    raise self.normalize_error(resp.status_code, err_body)
-                raw_body = await self._read_bounded_bytes(resp, max_resp, "response")
-                data = json.loads(raw_body.decode("utf-8"))
-                resp_headers = getattr(resp, "headers", None) or {}
-                header_req_id = resp_headers.get("x-request-id") or request.request_id
-            out = self.normalize_response(data, model_meta)
-            if header_req_id:
-                out.request_id = header_req_id
-            return out
+                out = self.normalize_response(data, model_meta)
+                if header_req_id:
+                    out.request_id = header_req_id
+                return out
+            raise ProviderResponseError("OpenRouter retry loop exhausted unexpectedly.")
         except httpx.TimeoutException as exc:
             raise ProviderTimeoutError(f"OpenRouter request timed out after {self.timeout_sec}s: {type(exc).__name__}") from exc
         except httpx.HTTPError as exc:
@@ -1020,50 +1054,61 @@ class OpenRouterAdapter(BaseProviderAdapter):
         max_err = getattr(self, "max_error_bytes", self._MAX_ERROR_BYTES)
         max_stream = getattr(self, "max_stream_bytes", self._MAX_STREAM_BYTES)
         try:
-            stream_kwargs: Dict[str, Any] = {"json": payload, "headers": headers}
-            if httpx is not None and isinstance(client, httpx.AsyncClient):
-                stream_kwargs["follow_redirects"] = False
-            async with client.stream("POST", "/chat/completions", **stream_kwargs) as resp:
-                self._validate_no_redirect(resp)
-                if resp.status_code >= 400:
-                    raw = await self._read_bounded_bytes(resp, max_err, "stream error response")
-                    try:
-                        err_body = json.loads(raw.decode("utf-8", errors="replace"))
-                    except Exception:
-                        err_body = raw.decode("utf-8", errors="replace")
-                    raise self.normalize_error(resp.status_code, err_body)
+            for attempt in range(self.max_retries + 1):
+                stream_kwargs: Dict[str, Any] = {"json": payload, "headers": headers}
+                if httpx is not None and isinstance(client, httpx.AsyncClient):
+                    stream_kwargs["follow_redirects"] = False
+                should_retry = False
+                retry_delay = 0.0
+                async with client.stream("POST", "/chat/completions", **stream_kwargs) as resp:
+                    self._validate_no_redirect(resp)
+                    if resp.status_code >= 400:
+                        raw = await self._read_bounded_bytes(resp, max_err, "stream error response")
+                        try:
+                            err_body = json.loads(raw.decode("utf-8", errors="replace"))
+                        except Exception:
+                            err_body = raw.decode("utf-8", errors="replace")
+                        if self._is_retryable_status(resp.status_code) and attempt < self.max_retries:
+                            should_retry = True
+                            retry_delay = self._compute_retry_delay(getattr(resp, "headers", None), attempt)
+                        else:
+                            raise self.normalize_error(resp.status_code, err_body)
+                    else:
+                        resp_headers = getattr(resp, "headers", None) or {}
+                        cl = resp_headers.get("content-length") or resp_headers.get("Content-Length")
+                        if cl is not None:
+                            try:
+                                if int(cl) > max_stream:
+                                    raise ProviderResponseError(
+                                        f"OpenRouter stream response exceeded {max_stream} bytes limit."
+                                    )
+                            except ValueError:
+                                pass
 
-                resp_headers = getattr(resp, "headers", None) or {}
-                cl = resp_headers.get("content-length") or resp_headers.get("Content-Length")
-                if cl is not None:
-                    try:
-                        if int(cl) > max_stream:
-                            raise ProviderResponseError(
-                                f"OpenRouter stream response exceeded {max_stream} bytes limit."
-                            )
-                    except ValueError:
-                        pass
-
-                total_stream_bytes = 0
-                async for line in resp.aiter_lines():
-                    total_stream_bytes += len(line.encode("utf-8")) + 1
-                    if total_stream_bytes > max_stream:
-                        raise ProviderResponseError(
-                            f"OpenRouter stream response exceeded {max_stream} bytes limit."
-                        )
-                    if not line:
-                        continue
-                    cleaned = line.strip()
-                    if not cleaned.startswith("data:"):
-                        continue
-                    data_str = cleaned[5:].strip()
-                    if data_str == "[DONE]":
-                        break
-                    try:
-                        raw_chunk = json.loads(data_str)
-                    except json.JSONDecodeError as je:
-                        raise ProviderResponseError(f"Malformed OpenRouter SSE chunk JSON: {je}") from je
-                    yield self.normalize_stream_chunk(raw_chunk)
+                        total_stream_bytes = 0
+                        async for line in resp.aiter_lines():
+                            total_stream_bytes += len(line.encode("utf-8")) + 1
+                            if total_stream_bytes > max_stream:
+                                raise ProviderResponseError(
+                                    f"OpenRouter stream response exceeded {max_stream} bytes limit."
+                                )
+                            if not line:
+                                continue
+                            cleaned = line.strip()
+                            if not cleaned.startswith("data:"):
+                                continue
+                            data_str = cleaned[5:].strip()
+                            if data_str == "[DONE]":
+                                break
+                            try:
+                                raw_chunk = json.loads(data_str)
+                            except json.JSONDecodeError as je:
+                                raise ProviderResponseError(f"Malformed OpenRouter SSE chunk JSON: {je}") from je
+                            yield self.normalize_stream_chunk(raw_chunk)
+                        return
+                if should_retry:
+                    await asyncio.sleep(retry_delay)
+                    continue
         except httpx.TimeoutException as exc:
             raise ProviderTimeoutError(f"OpenRouter stream timed out: {type(exc).__name__}") from exc
         except httpx.HTTPError as exc:

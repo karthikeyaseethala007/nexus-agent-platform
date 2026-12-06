@@ -15,9 +15,26 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Dict, Optional, Tuple
+from urllib.parse import parse_qs, urlparse
 
 DEFAULT_LIVEKIT_AGENT_NAME = "nexus-voice-worker"
 _AGENT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_ALLOWED_STRICT_PG_SSLMODES = frozenset({"require", "verify-ca", "verify-full"})
+
+
+def _has_strict_pg_tls(dsn: str) -> bool:
+    raw = (dsn or "").strip()
+    if not raw:
+        return False
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", raw):
+        qs = parse_qs(urlparse(raw).query, keep_blank_values=True)
+        raw_modes = qs.get("sslmode", [])
+        modes = [m.strip().lower() for m in raw_modes]
+        return bool(modes) and all(m in _ALLOWED_STRICT_PG_SSLMODES for m in modes)
+    matches = re.findall(r"(?:^|\s)sslmode\s*=\s*([^\s]+)", raw, flags=re.IGNORECASE)
+    if not matches:
+        return False
+    return all(m.strip("'\"").lower() in _ALLOWED_STRICT_PG_SSLMODES for m in matches)
 
 
 def validate_livekit_agent_name(value: Optional[str], *, strict: bool = False) -> str:
@@ -320,6 +337,21 @@ def load_and_validate_runtime_config(role: str = "control_plane") -> CanonicalRu
                 raise ConfigurationError("CARTESIA_API_KEY is required when NEXUS_TTS_PROVIDER=cartesia.")
             if tts_provider == "elevenlabs" and not _env_opt("ELEVENLABS_API_KEY"):
                 raise ConfigurationError("ELEVENLABS_API_KEY is required when NEXUS_TTS_PROVIDER=elevenlabs.")
+
+        if not _has_strict_pg_tls(db_runtime_url):
+            raise ConfigurationError(
+                "NEXUS_DB_RUNTIME_URL must enforce TLS (sslmode=require, verify-ca, or verify-full) in staging/production."
+            )
+        if db_maintenance_url and not _has_strict_pg_tls(db_maintenance_url):
+            raise ConfigurationError(
+                "NEXUS_DB_MAINTENANCE_URL must enforce TLS (sslmode=require, verify-ca, or verify-full) in staging/production."
+            )
+        if urlparse(redis_url).scheme.lower() != "rediss":
+            raise ConfigurationError("NEXUS_REDIS_URL must use rediss:// (TLS) in staging/production.")
+        if role == "control_plane" and (
+            urlparse(oidc_issuer).scheme.lower() != "https" or urlparse(oidc_jwks_url).scheme.lower() != "https"
+        ):
+            raise ConfigurationError("NEXUS_OIDC_ISSUER and NEXUS_OIDC_JWKS_URL must use https:// in staging/production.")
 
     return CanonicalRuntimeConfig(
         env=env,

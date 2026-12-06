@@ -1602,21 +1602,33 @@ class PostgresTelephonyRepository(BaseTelephonyRepository):
         if enforce_runtime_identity:
             self.assert_runtime_identity()
 
+        pool = None
         try:
             if use_pool and ConnectionPool is not None:
-                self._pool = ConnectionPool(
+                pool = ConnectionPool(
                     self.conninfo,
                     min_size=self.pool_min_size,
                     max_size=self.pool_max_size,
                     timeout=self.pool_timeout,
+                    max_lifetime=1800.0,
+                    max_idle=300.0,
+                    reconnect_timeout=30.0,
+                    check=ConnectionPool.check_connection,
                     open=True,
-                    kwargs={"autocommit": False, "row_factory": dict_row},
+                    kwargs={"autocommit": False, "row_factory": dict_row, "prepare_threshold": None},
                 )
-                self._pool.wait(timeout=self.pool_timeout)
+                pool.wait(timeout=self.pool_timeout)
+                self._pool = pool
             else:
                 with psycopg.connect(self.conninfo) as _:
                     pass
         except Exception as exc:
+            if pool is not None:
+                try:
+                    pool.close()
+                except Exception:
+                    pass
+            self._pool = None
             raise RuntimeDatabaseIdentityError(
                 f"Telephony repository connection initialization failed ({self.redacted_conninfo}): "
                 f"{redact_exception_message(exc)}"

@@ -227,3 +227,64 @@ def test_postgres_acceptance_passes_only_validated_test_urls(monkeypatch):
     assert "NEXUS_DB_RUNTIME_URL" not in captured_env
     assert "NEXUS_DB_MAINTENANCE_URL" not in captured_env
     assert "NEXUS_DB_MIGRATION_URL" not in captured_env
+
+
+def test_acceptance_report_includes_metadata_and_redacts_secrets():
+    secret_env_val = "SuperSecretEnvValue12345"
+    report = run_acceptance_harness(
+        groups=["redis"],
+        env={
+            "NEXUS_ENV": f"staging-{secret_env_val}",
+            "NEXUS_REDIS_URL": "rediss://:RedisSecret999@redis.internal:6379/0",
+        },
+        prerequisites_only=True,
+    )
+    meta = report["metadata"]
+    assert meta["generated_at_utc"].endswith("Z")
+    assert meta["python_version"]
+    assert "git_commit" in meta
+    assert secret_env_val not in meta["environment"]
+    serialized = json.dumps(report)
+    assert secret_env_val not in serialized
+    assert "RedisSecret999" not in serialized
+
+
+def test_exec_oidc_check_uses_real_builder_and_jwks_health_check(monkeypatch):
+    import httpx
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from jwt.algorithms import RSAAlgorithm
+    from src.core.auth import InMemoryJTIRevocationStore, build_oidc_authenticator_from_env
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwk_dict = json.loads(RSAAlgorithm.to_jwk(private_key.public_key()))
+    jwk_dict["kid"] = "stage3k-oidc-kid-1"
+    jwk_dict["use"] = "sig"
+    jwk_dict["alg"] = "RS256"
+
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"keys": [jwk_dict]})
+    )
+    mock_client = httpx.Client(transport=transport, follow_redirects=False)
+    mem_store = InMemoryJTIRevocationStore()
+
+    monkeypatch.setattr(
+        "src.core.auth.build_oidc_authenticator_from_env",
+        lambda revocation_store=None, http_client=None, env=None: build_oidc_authenticator_from_env(
+            revocation_store=mem_store,
+            http_client=mock_client,
+            env=env,
+        ),
+    )
+
+    env = {
+        "NEXUS_OIDC_ISSUER": "https://auth.example.com/realms/nexus",
+        "NEXUS_OIDC_JWKS_URL": "https://auth.example.com/realms/nexus/protocol/openid-connect/certs",
+        "NEXUS_OIDC_ALLOWED_ALGORITHMS": "RS256",
+        "NEXUS_REDIS_URL": "rediss://:pass@redis.internal:6379/0",
+    }
+    report = run_acceptance_harness(groups=["oidc"], env=env)
+    assert report["exit_code"] == 0
+    assert report["counts"]["PASS"] == 1
+    oidc_group = next(g for g in report["groups"] if g["group"] == "oidc")
+    assert "1 signing key(s)" in (oidc_group["output_summary"] or "")
+    assert "src.core.auth.build_oidc_authenticator_from_env" in oidc_group["reused_targets"]

@@ -14,6 +14,7 @@ import json
 import logging
 import random
 import time
+import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Set, Type
@@ -1012,8 +1013,6 @@ class ModelManager:
         Executes chat completion with explicit fallback allowlist, strict credential modes,
         duplicate tool prevention, structured output verification, and attributable billing.
         """
-        import uuid
-
         primary_model_id = self.resolve_model_id(request)
         if primary_model_id not in self.catalog:
             raise ModelNotFoundError(f"Primary model '{primary_model_id}' is not registered in catalogue.")
@@ -1043,6 +1042,7 @@ class ModelManager:
             from src.voice_engine.openrouter_accounting import (
                 OpenRouterRawUsage,
                 OpenRouterSettlementLedger,
+                SettlementStatus,
                 validate_and_estimate_openrouter_request,
             )
             from src.voice_engine.qualification_guardrails import (
@@ -1112,6 +1112,12 @@ class ModelManager:
                                 max_total_spend_usd=float(max_total_spend) if max_total_spend is not None else None,
                             )
                     except Exception as pre_exc:
+                        if reservation is not None:
+                            self.guardrail_controller.settle_reservation(
+                                reservation.reservation_id,
+                                outcome=ReservationOutcome.FAILED_BEFORE_DISPATCH,
+                            )
+                            reservation = None
                         self.settlement_ledger.record_rejected_pre_dispatch(
                             tenant_id=request.tenant_id,
                             request_id=effective_req_id,
@@ -1204,19 +1210,24 @@ class ModelManager:
                         preserved_tool_call_ids=tuple(tc.id for tc in (response.tool_calls or []) if tc.id),
                     )
                     if self.persistence and hasattr(self.persistence, "settle_openrouter_budget_reservation"):
+                        settled_ok = (
+                            is_valid_usage
+                            and getattr(settlement_rec, "status", None) == SettlementStatus.SETTLED
+                            and settlement_rec.confirmed_cost_usd is not None
+                        )
                         self.persistence.settle_openrouter_budget_reservation(
                             tenant_id=request.tenant_id,
                             request_id=effective_req_id,
-                            target_status="SETTLED" if is_valid_usage else "UNKNOWN",
-                            confirmed_cost_usd=(
-                                float(settlement_rec.confirmed_cost_usd)
-                                if (is_valid_usage and settlement_rec.confirmed_cost_usd is not None)
-                                else (0.0 if is_valid_usage else None)
-                            ),
+                            target_status="SETTLED" if settled_ok else "UNKNOWN",
+                            confirmed_cost_usd=float(settlement_rec.confirmed_cost_usd) if settled_ok else None,
                             settlement_reason=(
                                 "SETTLED"
-                                if is_valid_usage
-                                else (raw_usage_obj.validation_error or "OpenRouter usage missing or malformed")
+                                if settled_ok
+                                else (
+                                    getattr(settlement_rec, "settlement_reason", None)
+                                    or raw_usage_obj.validation_error
+                                    or "OpenRouter usage missing or malformed"
+                                )
                             ),
                             raw_usage_json=json.dumps(raw_u_dict, default=str) if raw_u_dict else None,
                         )
@@ -1344,7 +1355,37 @@ class ModelManager:
     async def execute_stream(
         self, request: ChatRequest
     ) -> AsyncGenerator[StreamChunk, None]:
-        """Executes SSE stream through fail-closed adapter & DEC-009 credential resolution."""
+        """Executes SSE stream through fail-closed adapter, budget reservation/settlement, & DEC-009 credential resolution."""
+        effective_req_id = request.request_id or f"req-{uuid.uuid4().hex[:16]}"
+        effective_policy = request.budget_policy or self.budget_policy
+        enforce_budget = (
+            self.require_budget_enforcement
+            or (effective_policy is not None)
+            or (self.guardrail_controller is not None)
+        )
+        reservation = None
+        if enforce_budget:
+            from src.voice_engine.openrouter_accounting import (
+                OpenRouterRawUsage,
+                OpenRouterSettlementLedger,
+                SettlementStatus,
+                validate_and_estimate_openrouter_request,
+            )
+            from src.voice_engine.qualification_guardrails import (
+                GuardrailErrorCode,
+                QualificationGuardrailError,
+                ReservationOutcome,
+                TransportMode,
+            )
+
+            if effective_policy is None or self.guardrail_controller is None:
+                raise QualificationGuardrailError(
+                    GuardrailErrorCode.INVALID_BUDGET_CONFIG,
+                    "Budget enforcement is active, but budget_policy or guardrail_controller is missing (failing closed).",
+                )
+            if self.settlement_ledger is None:
+                self.settlement_ledger = OpenRouterSettlementLedger()
+
         model_id = self.resolve_model_id(request)
         if model_id not in self.catalog:
             raise ModelNotFoundError(f"Model '{model_id}' not found in catalog.")
@@ -1354,9 +1395,176 @@ class ModelManager:
 
         self.validate_request_governance(request, model_meta)
         adapter = self._select_adapter_fail_closed(model_meta)
-        credential, _ = self.resolve_credential_with_mode(request, model_meta)
-        async for chunk in adapter.execute_stream(request, model_meta, credential):
-            yield chunk
+        credential, cred_mode = self.resolve_credential_with_mode(request, model_meta)
+
+        if enforce_budget:
+            try:
+                _, _, _, estimate = validate_and_estimate_openrouter_request(
+                    model_manager=self,
+                    request=request,
+                    guardrail_controller=self.guardrail_controller,
+                    policy=effective_policy,
+                )
+                transport_mode = (
+                    TransportMode.INJECTED
+                    if (
+                        getattr(adapter, "http_transport", None) is not None
+                        or getattr(adapter, "mock_network_transport", None) is not None
+                        or getattr(adapter, "_http_client", None) is not None
+                    )
+                    else TransportMode.LIVE
+                )
+                reservation = self.guardrail_controller.reserve_request(
+                    provider=model_meta.provider.value,
+                    transport_mode=transport_mode,
+                    explicit_estimated_cost_usd=estimate.estimated_worst_case_cost_usd,
+                    is_prompt=True,
+                )
+                if self.persistence and hasattr(self.persistence, "create_openrouter_budget_reservation"):
+                    ctrl_cfg = getattr(self.guardrail_controller, "config", None)
+                    max_total_spend = getattr(ctrl_cfg, "max_spend_usd", None)
+                    self.persistence.create_openrouter_budget_reservation(
+                        tenant_id=request.tenant_id,
+                        session_id=getattr(request, "session_id", None) or "unknown-session",
+                        provider=model_meta.provider.value,
+                        model_id=model_meta.model_id,
+                        credential_mode=cred_mode,
+                        request_id=effective_req_id,
+                        reserved_amount_usd=float(estimate.estimated_worst_case_cost_usd),
+                        currency="USD",
+                        pricing_tier=getattr(estimate, "pricing_tier", None),
+                        max_total_spend_usd=float(max_total_spend) if max_total_spend is not None else None,
+                    )
+            except Exception as pre_exc:
+                if reservation is not None:
+                    self.guardrail_controller.settle_reservation(
+                        reservation.reservation_id,
+                        outcome=ReservationOutcome.FAILED_BEFORE_DISPATCH,
+                    )
+                    reservation = None
+                self.settlement_ledger.record_rejected_pre_dispatch(
+                    tenant_id=request.tenant_id,
+                    request_id=effective_req_id,
+                    model_id=model_meta.model_id,
+                    credential_mode=cred_mode,
+                    streaming=True,
+                    reason=f"{type(pre_exc).__name__}: {pre_exc}",
+                )
+                raise
+
+        last_usage: Optional[TokenUsage] = None
+        completed_cleanly = False
+        settled = False
+        interrupted_reason: Optional[str] = None
+        try:
+            async for chunk in adapter.execute_stream(request, model_meta, credential):
+                if chunk.usage is not None and (chunk.usage.usage_present or chunk.usage.usage_malformed):
+                    last_usage = chunk.usage
+                yield chunk
+            completed_cleanly = True
+        except BaseException as exec_exc:
+            interrupted_reason = f"Provider stream interrupted ({type(exec_exc).__name__})"
+            raise
+        finally:
+            if enforce_budget and reservation is not None and not settled:
+                settled = True
+                if not completed_cleanly:
+                    reason = interrupted_reason or "Provider stream closed before completion"
+                    ambig_usage = OpenRouterRawUsage(
+                        request_id=effective_req_id,
+                        usage_present=False,
+                        prompt_tokens=None,
+                        completion_tokens=None,
+                        reasoning_tokens=None,
+                        cached_tokens=None,
+                        cache_write_tokens=None,
+                        total_tokens=None,
+                        billable_output_tokens=None,
+                        reasoning_included_in_completion=None,
+                        is_valid=False,
+                        validation_error=reason,
+                    )
+                    self.settlement_ledger.finalize_settlement(
+                        tenant_id=request.tenant_id,
+                        request_id=effective_req_id,
+                        model_id=model_meta.model_id,
+                        credential_mode=cred_mode,
+                        streaming=True,
+                        raw_usage=ambig_usage,
+                        pricing_catalogue=self.pricing_catalogue,
+                        guardrail_controller=self.guardrail_controller,
+                        reservation=reservation,
+                    )
+                    if self.persistence and hasattr(self.persistence, "settle_openrouter_budget_reservation"):
+                        self.persistence.settle_openrouter_budget_reservation(
+                            tenant_id=request.tenant_id,
+                            request_id=effective_req_id,
+                            target_status="UNKNOWN",
+                            confirmed_cost_usd=None,
+                            settlement_reason=reason,
+                            raw_usage_json=None,
+                        )
+                else:
+                    u = last_usage or TokenUsage(usage_present=False)
+                    is_valid_usage = bool(u.usage_present and not u.usage_malformed)
+                    raw_u_dict = u.raw_usage if isinstance(u.raw_usage, dict) else {}
+                    p_details = raw_u_dict.get("prompt_tokens_details") or {}
+                    c_details = raw_u_dict.get("completion_tokens_details") or {}
+                    r_tokens = c_details.get("reasoning_tokens") if isinstance(c_details, dict) else None
+                    cw_tokens = p_details.get("cache_write_tokens") if isinstance(p_details, dict) else None
+                    raw_usage_obj = OpenRouterRawUsage(
+                        request_id=effective_req_id,
+                        usage_present=bool(u.usage_present),
+                        prompt_tokens=u.prompt_tokens if is_valid_usage else None,
+                        completion_tokens=u.completion_tokens if is_valid_usage else None,
+                        reasoning_tokens=int(r_tokens) if isinstance(r_tokens, int) and not isinstance(r_tokens, bool) else None,
+                        cached_tokens=u.cached_tokens if is_valid_usage else None,
+                        cache_write_tokens=int(cw_tokens) if isinstance(cw_tokens, int) and not isinstance(cw_tokens, bool) else None,
+                        total_tokens=u.total_tokens if is_valid_usage else None,
+                        billable_output_tokens=u.completion_tokens if is_valid_usage else None,
+                        reasoning_included_in_completion=True if r_tokens is not None else None,
+                        is_valid=is_valid_usage,
+                        validation_error=None if is_valid_usage else (
+                            "OpenRouter stream malformed usage" if u.usage_malformed else "OpenRouter stream missing usage"
+                        ),
+                    )
+                    settlement_rec = self.settlement_ledger.finalize_settlement(
+                        tenant_id=request.tenant_id,
+                        request_id=effective_req_id,
+                        model_id=model_meta.model_id,
+                        credential_mode=cred_mode,
+                        streaming=True,
+                        raw_usage=raw_usage_obj,
+                        pricing_catalogue=self.pricing_catalogue,
+                        guardrail_controller=self.guardrail_controller,
+                        reservation=reservation,
+                    )
+                    if self.persistence and hasattr(self.persistence, "settle_openrouter_budget_reservation"):
+                        settled_ok = (
+                            is_valid_usage
+                            and getattr(settlement_rec, "status", None) == SettlementStatus.SETTLED
+                            and settlement_rec.confirmed_cost_usd is not None
+                        )
+                        self.persistence.settle_openrouter_budget_reservation(
+                            tenant_id=request.tenant_id,
+                            request_id=effective_req_id,
+                            target_status="SETTLED" if settled_ok else "UNKNOWN",
+                            confirmed_cost_usd=float(settlement_rec.confirmed_cost_usd) if settled_ok else None,
+                            settlement_reason=(
+                                "SETTLED"
+                                if settled_ok
+                                else (
+                                    getattr(settlement_rec, "settlement_reason", None)
+                                    or raw_usage_obj.validation_error
+                                    or "OpenRouter stream usage missing or malformed"
+                                )
+                            ),
+                            raw_usage_json=json.dumps(raw_u_dict, default=str) if raw_u_dict else None,
+                        )
+                    if not is_valid_usage:
+                        raise ProviderResponseError(
+                            raw_usage_obj.validation_error or "OpenRouter stream usage missing or malformed; refusing zero settlement."
+                        )
 
     async def execute_tool_call(
         self,

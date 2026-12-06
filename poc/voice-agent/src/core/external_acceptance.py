@@ -18,9 +18,11 @@ import argparse
 import importlib
 import json
 import os
+import platform
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -355,16 +357,34 @@ def _exec_oci_kms_check(env: Mapping[str, str]) -> Tuple[bool, str]:
 
 
 def _exec_oidc_check(env: Mapping[str, str]) -> Tuple[bool, str]:
-    from src.core.auth import build_keycloak_authenticator_from_env
+    from src.core.auth import build_oidc_authenticator_from_env
 
-    auth = build_keycloak_authenticator_from_env()
+    auth = build_oidc_authenticator_from_env(env=env)
     if auth is None:
         return False, "OIDC authenticator could not be built."
     # Verify JWKS endpoint reachability without minting/forging tokens
-    if hasattr(auth, "_jwks_client") and auth._jwks_client is not None:
-        keys = auth._jwks_client.get_signing_keys()
-        return len(keys) > 0, f"OIDC JWKS endpoint reachable ({len(keys)} signing key(s))."
-    return True, "OIDC authenticator initialized."
+    if not auth.jwks_resolver.health_check():
+        return False, "OIDC JWKS endpoint unreachable or returned no usable signing keys."
+    key_count = len(getattr(auth.jwks_resolver, "_keys_by_kid", {}) or {})
+    return key_count > 0, f"OIDC JWKS endpoint reachable ({key_count} signing key(s))."
+
+
+def _resolve_git_commit(root: Path) -> Optional[str]:
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if proc.returncode == 0:
+            commit = (proc.stdout or "").strip()
+            return commit or None
+    except Exception:
+        pass
+    return None
 
 
 def _exec_model_manager_check(env: Mapping[str, str]) -> Tuple[bool, str]:
@@ -460,7 +480,7 @@ def run_acceptance_harness(
             runner = custom_exec.get(group) or _exec_oci_kms_check
         elif group == "oidc":
             prereqs = check_oidc_prereqs(source_env)
-            targets = ["src.core.auth.build_keycloak_authenticator_from_env"]
+            targets = ["src.core.auth.build_oidc_authenticator_from_env"]
             runner = custom_exec.get(group) or _exec_oidc_check
         elif group == "model-manager":
             prereqs = check_model_manager_prereqs(source_env)
@@ -542,9 +562,18 @@ def run_acceptance_harness(
     else:
         exit_code = 0
 
+    raw_env_name = (source_env.get("NEXUS_ENV") or "unset").strip() or "unset"
+    safe_env_name = redact_secret_text(raw_env_name, source_env.values())
+
     return {
         "exit_code": exit_code,
         "counts": counts,
+        "metadata": {
+            "generated_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "python_version": platform.python_version(),
+            "git_commit": _resolve_git_commit(root),
+            "environment": safe_env_name,
+        },
         "groups": [
             {
                 "group": r.group,
