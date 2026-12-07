@@ -37,6 +37,7 @@ from src.core.redis_guard import (
     IsolatedRedisIdentityError,
     assert_isolated_test_redis_url,
     assert_scratch_redis_marker_on_client,
+    parse_redis_target,
 )
 
 
@@ -198,6 +199,31 @@ def check_redis_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
         ),
         PrerequisiteCheck(
             name="isolated_test_redis_url",
+            satisfied=url_ok,
+            detail=url_detail,
+        ),
+    ]
+
+
+def check_redis_readonly_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
+    raw_url = (env.get("NEXUS_REDIS_URL") or "").strip()
+    url_ok = False
+    url_detail = "Missing NEXUS_REDIS_URL for read-only connectivity check"
+    if _has_real_env(env, "NEXUS_REDIS_URL"):
+        try:
+            parse_redis_target(raw_url, label="NEXUS_REDIS_URL")
+            url_ok = True
+            url_detail = "NEXUS_REDIS_URL configured for read-only connectivity check (redacted)"
+        except IsolatedRedisIdentityError as exc:
+            url_detail = redact_secret_text(str(exc), env.values())
+    return [
+        PrerequisiteCheck(
+            name="redis_installed",
+            satisfied=_pkg_installed("redis"),
+            detail="redis package available" if _pkg_installed("redis") else "redis package missing",
+        ),
+        PrerequisiteCheck(
+            name="redis_url",
             satisfied=url_ok,
             detail=url_detail,
         ),
@@ -393,6 +419,19 @@ def _exec_redis_check(env: Mapping[str, str]) -> Tuple[bool, str]:
     )
 
 
+def _exec_redis_readonly_check(env: Mapping[str, str]) -> Tuple[bool, str]:
+    from src.core.auth import RedisJTIRevocationStore
+
+    raw_url = (env.get("NEXUS_REDIS_URL") or "").strip()
+    parse_redis_target(raw_url, label="NEXUS_REDIS_URL")
+    store = RedisJTIRevocationStore(redis_url=raw_url)
+    # Strictly non-mutating read-only check (PING + EXISTS on nonexistent JTI)
+    if not store.health_check():
+        return False, "Read-only Redis PING health check failed."
+    revoked = store.is_revoked("stage3k-nonexistent-jti-probe")
+    return (revoked is False), f"Read-only Redis JTI store connectivity verified (probe_revoked={revoked})."
+
+
 def _exec_oci_kms_check(env: Mapping[str, str]) -> Tuple[bool, str]:
     from src.core.config_recovery import OCIVaultSecretProvider
     from src.core.kms import OCIVaultKMSProvider
@@ -482,6 +521,7 @@ def run_acceptance_harness(
     groups: Optional[Sequence[str]] = None,
     env: Optional[Mapping[str, str]] = None,
     allow_paid_provider_calls: bool = False,
+    redis_mode: str = "scratch",
     dry_run: bool = False,
     prerequisites_only: bool = False,
     project_root: Optional[Path] = None,
@@ -491,6 +531,8 @@ def run_acceptance_harness(
     Runs prerequisite checks for each requested acceptance group and executes only
     those groups whose external prerequisites are satisfied.
     """
+    if redis_mode not in ("scratch", "readonly"):
+        raise ValueError(f"Invalid redis_mode '{redis_mode}'. Allowed: scratch, readonly")
     source_env = env if env is not None else os.environ
     selected = list(groups) if groups else list(ALL_ACCEPTANCE_GROUPS)
     for g in selected:
@@ -520,9 +562,14 @@ def run_acceptance_harness(
             targets = list(POSTGRES_TEST_FILES)
             runner = custom_exec.get(group) or (lambda e: _run_postgres_acceptance(POSTGRES_TEST_FILES, cwd=root, env=e))
         elif group == "redis":
-            prereqs = check_redis_prereqs(source_env)
-            targets = ["src.core.auth.RedisJTIRevocationStore"]
-            runner = custom_exec.get(group) or _exec_redis_check
+            if redis_mode == "readonly":
+                prereqs = check_redis_readonly_prereqs(source_env)
+                targets = ["src.core.auth.RedisJTIRevocationStore (readonly)"]
+                runner = custom_exec.get(group) or _exec_redis_readonly_check
+            else:
+                prereqs = check_redis_prereqs(source_env)
+                targets = ["src.core.auth.RedisJTIRevocationStore"]
+                runner = custom_exec.get(group) or _exec_redis_check
         elif group == "oci-kms":
             prereqs = check_oci_kms_prereqs(source_env)
             targets = ["src.core.kms.OCIVaultKMSProvider", "src.core.config_recovery.OCIVaultSecretProvider"]
@@ -658,6 +705,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="Explicit opt-in for media-providers group (may incur provider charges).",
     )
     parser.add_argument(
+        "--redis-mode",
+        choices=("scratch", "readonly"),
+        default="scratch",
+        help="Redis acceptance mode: 'scratch' (isolated loopback:16379 with marker + write) or 'readonly' (non-mutating PING/EXISTS against NEXUS_REDIS_URL).",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Check prerequisites only without executing live acceptance tests.",
@@ -673,6 +726,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         report = run_acceptance_harness(
             groups=args.groups,
             allow_paid_provider_calls=args.allow_paid_provider_calls,
+            redis_mode=args.redis_mode,
             dry_run=args.dry_run,
             prerequisites_only=args.prerequisites_only,
         )

@@ -15,7 +15,7 @@ import ipaddress
 import os
 import re
 from typing import Any, Mapping, Optional, Tuple
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from src.core.config_recovery import _looks_like_placeholder
 
@@ -28,6 +28,12 @@ _PROTECTED_REDIS_ENV_VARS = (
     "REDIS_URL",
     "NEXUS_PROD_REDIS_URL",
     "NEXUS_STAGING_REDIS_URL",
+    "LIVEKIT_REDIS_URL",
+    "LIVEKIT_REDIS_ADDRESS",
+    "REDIS_ADDRESS",
+)
+_BLOCKED_REDIS_QUERY_KEYS = frozenset(
+    {"db", "host", "port", "path", "socket", "unix_socket_path", "hostname", "addr"}
 )
 
 
@@ -67,11 +73,21 @@ def parse_redis_target(redis_url: str, *, label: str = "REDIS_URL") -> Tuple[str
         raise IsolatedRedisIdentityError(f"{label} must use redis:// or rediss:// scheme.")
 
     parsed = urlparse(cleaned)
+    netloc = parsed.netloc or ""
+    if netloc.count("@") > 1 or "\\" in netloc:
+        raise IsolatedRedisIdentityError(f"{label} contains malformed authority/userinfo.")
     raw_host = unquote((parsed.hostname or "").strip()).lower()
     if not raw_host:
         raise IsolatedRedisIdentityError(f"{label} is missing a hostname.")
-    if "," in (parsed.netloc or ""):
+    if "," in netloc:
         raise IsolatedRedisIdentityError(f"{label} must target a single host.")
+    if parsed.query:
+        qs = parse_qs(parsed.query, keep_blank_values=True)
+        bad_keys = sorted(k for k in qs.keys() if k.strip().lower() in _BLOCKED_REDIS_QUERY_KEYS)
+        if bad_keys:
+            raise IsolatedRedisIdentityError(
+                f"{label} contains prohibited query parameter(s): {', '.join(bad_keys)}."
+            )
     try:
         port = parsed.port if parsed.port is not None else 6379
     except ValueError as exc:
@@ -120,11 +136,16 @@ def assert_isolated_test_redis_url(
         protected_raw = (source_env.get(protected_var) or "").strip()
         if not protected_raw:
             continue
-        p_host, p_port, p_db = parse_redis_target(protected_raw, label=protected_var)
-        if (host, port, db_idx) == (p_host, p_port, p_db):
+        candidate_protected = (
+            protected_raw
+            if re.match(r"^rediss?://", protected_raw, flags=re.IGNORECASE)
+            else f"redis://{protected_raw}"
+        )
+        p_host, p_port, _ = parse_redis_target(candidate_protected, label=protected_var)
+        if (host, port) == (p_host, p_port):
             raise IsolatedRedisIdentityError(
-                f"SAFETY ABORT: {label} targets the same Redis instance as {protected_var} "
-                f"(host='{host}', port={port}, db={db_idx})."
+                f"SAFETY ABORT: {label} targets the same Redis host/port as {protected_var} "
+                f"(host='{host}', port={port})."
             )
 
     return cleaned
