@@ -1,7 +1,7 @@
 # Stage 3L — Pre-Handoff Readiness Report
 
-**Date:** 2026-12-04  
-**Workspace:** `/Users/karthikeya.s/Documents/agent` (App root: `poc/voice-agent`)  
+**Date:** 2026-12-04
+**Workspace:** `/Users/karthikeya.s/Documents/agent` (App root: `poc/voice-agent`)
 **Status Summary:** Offline baseline on `.venv` (`234 passed, 7 skipped`), JS syntax (`JS_SYNTAX_OK`), and gated acceptance runner (`exit_code=2`, `7 BLOCKED`) are verified. Python 3.12 baseline (`venv312` using `requirements.txt`) failed collection (`19 errors`, `exit_code=2`) due to unpinned `livekit-agents>=1.8.13` resolving to `2.0.0b2` (incompatible with `livekit-plugins-cartesia==1.9.1`). Live external acceptance remains `BLOCKED` on 18 unresolved manifest placeholders and missing external infrastructure/owner contacts.
 
 ---
@@ -14,7 +14,9 @@
 | **Task 2: Frontend JS Syntax** | `PASS` | `node --check src/web/static/platform.js` | `0` | `JS_SYNTAX_OK` |
 | **Task 3: Gated Acceptance Prerequisites** | `PASS` (expected `exit_code=2`) | `.venv/bin/python -m src.core.external_acceptance --prerequisites-only` | `2` | `counts={'PASS': 0, 'FAIL': 0, 'BLOCKED': 7, 'NOT_RUN': 0}`; `postgres` now requires `isolated_test_db_url, isolated_test_maint_url` only |
 | **Task 4: Python 3.12 Baseline (`venv312`, Python 3.12.14)** | `FAIL` (4 tests) | `venv312/bin/python -m pytest tests/ --ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py -q --tb=short` | `1` | `4 failed, 233 passed, 7 skipped in 26.25s`. LiveKit `<2.0.0` cap resolved `livekit-agents==1.9.0` (fixing all 19 collection errors). Remaining 4 failures are caused by `oci` and `redis` missing from `requirements.txt` and `poc/voice-agent/pyproject.toml`. |
-| **Task 5: Local PG16 Scratch Acceptance (2026-12-06)** | `PASS (LOCAL SCRATCH, SELF-VERIFIED, SAME-AGENT DBA)` | `.venv/bin/python -m src.core.external_acceptance --group postgres`, 6 `*postgres*` files, `test_phase2c_fault_injection.py` | `0` | `--group postgres` `PASS: 1`; 6-file run `34 passed` (`0 skipped`); `test_phase2c_fault_injection.py` `7 passed` (`4` on `backend=postgres`, `3` non-DB; SQLite offline); `28 passed` guard+3K; `d1fb2c0`..HEAD awaiting independent review; container/Colima stopped. |
+| **Task 6: Python 3.12 Clean-Clone Verification (2026-12-07, `SELF-VERIFIED`)** | `PASS` | Clean clone of `c5e6151` + `venv312` (`Python 3.12.14`) | `0` | `66 passed in 13.21s` (guard, Stage 3K, Phase B) + `275 passed, 7 skipped in 15.08s` (offline baseline); temp dir deleted |
+| **Task 7: Redis Guard (2026-12-07, `SELF-VERIFIED`)** | `PASS (Offline) / BLOCKED (Live)` | `pytest tests/test_redis_isolation_guard.py tests/test_stage3k_external_acceptance.py -q` | `0` | `18 passed in 0.24s` (offline fake client); live scratch container `BLOCKED` (no cached Redis Docker image in Colima) |
+| **Task 8: LiveKit SFU Precheck (2026-12-07, `SELF-VERIFIED`)** | `BLOCKED` | `docker images -a` (Colima) | `—` | No cached LiveKit Docker image in Colima (only `postgres:16-alpine` cached) |
 
 ### Python 3.12 Baseline Finding (Stage 3L.2)
 - Adding `<2.0.0` to `livekit-agents`, `livekit-api`, and `livekit-plugins-*` in `requirements.txt` and `poc/voice-agent/pyproject.toml` resolved `livekit-agents==1.9.0` + `livekit-plugins-cartesia==1.9.0` and eliminated all 19 collection errors.

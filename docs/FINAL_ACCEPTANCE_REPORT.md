@@ -1,8 +1,8 @@
 # Final Acceptance Report — Nexus Agent Platform
 
-**Date:** 2026-12-05  
-**Workspace:** `/Users/karthikeya.s/Documents/agent` (`poc/voice-agent`)  
-**Verdict:** **ACCEPTANCE INCOMPLETE — OFFLINE BASELINE VERIFIED (`SELF-VERIFIED`); PYTHON 3.12 COMPATIBILITY `UNVERIFIED` (`A1=NO`); LIVE EXTERNAL ACCEPTANCE `BLOCKED` ON INFRASTRUCTURE.**
+**Date:** 2026-12-07
+**Workspace:** `/Users/karthikeya.s/Documents/agent` (`poc/voice-agent`)
+**Verdict:** **ACCEPTANCE INCOMPLETE — OFFLINE BASELINE & PYTHON 3.12 VERIFIED (`SELF-VERIFIED`); LOCAL PG16 SCRATCH VERIFIED (`SELF-VERIFIED`); LIVE EXTERNAL ACCEPTANCE `BLOCKED` ON MISSING CACHED IMAGES / INFRASTRUCTURE.**
 
 ---
 
@@ -10,13 +10,15 @@
 
 | Area | Command & Interpreter | Exit Code | Counts & Exclusions | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Offline Baseline** | `cd poc/voice-agent && .venv/bin/pytest tests/ --ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py -q --tb=short` (Python `3.14.6`) | `0` | `237 passed, 7 skipped in 13.19s` (excludes `*postgres*`, `test_live_sfu_integration.py`, and `test_harness2.py`; 7 skips in `test_phase2d_persistence_stress.py`) | `PASS` |
+| **Offline Baseline** | `cd poc/voice-agent && .venv/bin/python -m pytest --ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py -q` (Python `3.14.6`) | `0` | `275 passed, 7 skipped in 16.64s` (`285 passed, 7 skipped in 11.35s` with `test_harness2.py`) | `PASS (SELF-VERIFIED)` |
+| **Redis Scratch Guard (Offline)** | `cd poc/voice-agent && .venv/bin/python -m pytest tests/test_redis_isolation_guard.py tests/test_stage3k_external_acceptance.py -q` (Python `3.14.6`) | `0` | `18 passed in 0.24s` (fake Redis client + negative guard checks); live Redis scratch container `BLOCKED` (no cached Redis image in Colima) | `PASS (Offline, SELF-VERIFIED) / BLOCKED (Live)` |
+| **LiveKit SFU Precheck** | `docker images -a` (Colima) | `—` | `BLOCKED` (no cached LiveKit container image in Colima; only `postgres:16-alpine` cached) | `BLOCKED` |
 | **Postgres Safeguard & Stage 3K** | `cd poc/voice-agent && .venv/bin/pytest tests/test_postgres_isolation_guard.py tests/test_stage3k_external_acceptance.py -v` (Python `3.14.6`) | `0` | `28 passed in 0.25s` (15 isolation/opt-in/fake-conn/model-repo/conftest tests + 13 Stage 3K tests; zero DB connections) | `PASS` |
 | **Postgres 6-File Connection Block** | In-process `psycopg.connect` block across all 6 `*postgres*` / stress test files | `0` | `34 skipped in 1.04s` (`0` connection attempts) | `PASS` |
 | **Dependency Manifests** | `poc/voice-agent/.venv/bin/python -c "import tomllib; tomllib.load(open('poc/voice-agent/pyproject.toml','rb')); print('TOML_OK')"` | `0` | `TOML_OK`; exact pins restored (`mem0ai==2.2.1`, `feedparser==6.0.14`, `yt-dlp==2026.8.19`); Python 3.12 compatibility `UNVERIFIED` | `PASS (Pins) / UNVERIFIED (3.12)` |
 | **External Acceptance (`--prerequisites-only`)** | `cd poc/voice-agent && .venv/bin/python -m src.core.external_acceptance --prerequisites-only` (Python `3.14.6`) | `2` | `BLOCKED: 7, PASS: 0, FAIL: 0, NOT_RUN: 0` | `BLOCKED` |
 | **Local PG16 Scratch Acceptance** | `.venv/bin/python -m src.core.external_acceptance --group postgres`, 6 `*postgres*` files, and `test_phase2c_fault_injection.py` against ephemeral `postgres:16-alpine` (`127.0.0.1:5433`, `apply_schema_migrations` via `nexus_admin`) | `0` | `--group postgres`: `PASS: 1`; 6-file run: `34 passed` (`0 skipped`); `test_phase2c_fault_injection.py`: `7 passed` (`4` on `backend=postgres (verified scratch DB)`, `3` non-DB; runs on SQLite offline); `3/3` negative checks refused; container/Colima cleaned up. **Review history:** `d5ddb1ae` & `3032aa73` `APPROVED WITH CONDITIONS`; `d6df0af0` `NOT APPROVED` on `2e16412`/`688171d`; commits `d1fb2c0`, `382c8ca`, `366c973` + `maint_url` update **awaiting independent review** | `PASS (LOCAL SCRATCH, SELF-VERIFIED, SAME-AGENT DBA)` |
-| **Python 3.12 Verification** | Not run (`A1` blank = `NO`) | `—` | Blocked on `A1=YES` authorization; Python 3.12 dependency compatibility is **`UNVERIFIED`** | `BLOCKED` |
+| **Python 3.12 Clean-Clone Verification** | Clean clone of `c5e6151` + `venv312` (`Python 3.12.14`) | `0` | `66 passed in 13.21s` (guard/Stage 3K/Phase B) + `275 passed, 7 skipped in 15.08s` (offline baseline); temp clone & venv deleted | `PASS (SELF-VERIFIED)` |
 
 > **Requirements Matrix (`docs/REMAINING_WORK.md`):** `27` tracked rows (`3` `PASS`, `11` `PASS (Offline)`, `2` `PASS (Offline; Independent Review Required)`, `10` `BLOCKED (Infra)`, `1` `BLOCKED (A1=NO)`) + `3` `DEFERRED` items (`30` total). Review package: `docs/POSTGRES_SECURITY_REVIEW_PACKAGE.md`.
 
