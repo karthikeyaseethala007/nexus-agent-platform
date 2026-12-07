@@ -1,22 +1,22 @@
 # Nexus Autonomous Progress Ledger
 
 **Last Updated:** 2026-12-07
-**Git HEAD:** `bdd036f`+ (`main`) — Phase B (`c5e6151`) reviewed `APPROVED`; Phase C/C.2/C.3/C.4/C.5/C.6/C.7/C.8 commits are `SELF-VERIFIED` and listed in `docs/INDEPENDENT_REVIEW_REQUEST.md`.
+**Git HEAD:** `9928edf`+ (`main`) — Phase B (`c5e6151`) reviewed `APPROVED`; Phase C/C.2–C.10 commits (`ca35f61` production handler) are `SELF-VERIFIED` and listed in `docs/INDEPENDENT_REVIEW_REQUEST.md`.
 **Overall Verdict:** **`LOCALLY VERIFIED (PY3.14 & PY3.12, LOCAL PG16 & REDIS SCRATCH, SELF-VERIFIED) — EXTERNAL ACCEPTANCE PENDING`**
-**Current Task:** Phase C.8 `DIAGNOSTIC` complete (`SELF-VERIFIED`, `mock STT/TTS, local_dev KMS, non-strict http JWKS`): 30-run `publish_data` diagnostic outside repo showed run 1 `207.0242 ms` (cold SCTP) and runs 2–30 `min=0.2410 ms`, `median=0.3372 ms`, `p95=0.5629 ms`, `max=0.6771 ms`, with `0` post-latency assertions in `test_live_sfu_end_to_end_interruption_and_barge_in`. Committed test unchanged (`FAIL` remains pending latency criterion decision); containers & Colima stopped.
+**Current Task:** Phase C.10 complete (`SELF-VERIFIED`, `mock STT/TTS, local_dev KMS, non-strict http JWKS`): wired safeguarded DataChannel `"interrupt"` handler (`ca35f61`, `7` offline tests pass; baseline `288 passed, 7 skipped`); live SFU negative controls passed (`neg1` timeout, `neg2` non-caller ignored) and `barge_in` ack fired, while `--group livekit` (`9928edf`) failed `2 failed, 2 passed in 17.34s` on the tightened non-silent audio check (`peak > 0`) because `MockSTT`/`MockTTS` in `livekit_worker` emit `0` non-silent audio frames. `30 ms` / `120 ms` latency requirements `NOT_RUN` pending native-host benchmark; containers & Colima stopped.
 
 ---
 
 ## 1. Verified Offline Baselines (Separated by Scope)
 - **Nexus Platform-Only Offline Baseline (`.venv`, Python `3.14.6`, 2026-12-07):**
   - Command: `cd poc/voice-agent && .venv/bin/python -m pytest --ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py -q`
-  - Result: **`281 passed, 7 skipped in 14.79s`** (`exit_code=0`)
+  - Result: **`288 passed, 7 skipped in 16.10s`** (`exit_code=0`)
 - **Python 3.12 Clean-Clone Offline Baseline (`venv312`, Python `3.12.14`, 2026-12-07):**
   - Command: `pytest --ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py -q` (temp clone of `c5e6151`, deleted after run)
   - Result: **`275 passed, 7 skipped in 15.08s`** + **`66 passed in 13.21s`** (guard, Stage 3K, Phase B)
 - **Guard Suites & Stage 3K Acceptance Harness (2026-12-07):**
   - Command: `cd poc/voice-agent && .venv/bin/python -m pytest tests/test_postgres_isolation_guard.py tests/test_redis_isolation_guard.py tests/test_stage3k_external_acceptance.py -q`
-  - Result: **`36 passed in 0.44s`** (`exit_code=0`; `30 passed` PG+3K, `21 passed` Redis+3K)
+  - Result: **`36 passed in 0.45s`** (`exit_code=0`; `30 passed` PG+3K, `21 passed` Redis+3K)
 - **Static & Secret Verification:**
   - `node --check poc/voice-agent/src/web/static/*.js`: **`JS_SYNTAX_OK`**
   - `tomllib.load('poc/voice-agent/pyproject.toml')`: **`TOML_OK`**
@@ -44,5 +44,5 @@
 | `T-EXT-KMS` | `REQ-ADR-016/020` | Live OCI Vault KMS encrypt/decrypt acceptance | OCI Vault + IAM | OCI Admin | `src/core/kms.py`, `src/core/config_recovery.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_KMS_BACKEND=oci_vault`, OCIDs, HTTPS endpoints, OCI auth | OCI Admin supply non-secret OCIDs & IAM identity |
 | `T-EXT-OIDC` | `REQ-DEC-003` | Live Keycloak OIDC `RS256` + Redis JTI acceptance | IdP + `T-EXT-REDIS` | IdP Admin | `src/core/auth.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_OIDC_ISSUER`, `NEXUS_OIDC_JWKS_URL`, `NEXUS_REDIS_URL` | IdP Admin supply HTTPS OIDC config |
 | `T-EXT-MM` | `REQ-ADR-005/018` | Live Model Manager (`__nexus_central__` + KMS) acceptance | `T-EXT-PG` + `T-EXT-KMS` | DBA + OCI Admin | `src/core/model_manager.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_DB_RUNTIME_URL` & `oci-kms` | Complete `T-EXT-PG` & `T-EXT-KMS` |
-| `T-EXT-LK` | `REQ-RM-P4-VOICE` | Live LiveKit SFU WebRTC audio roundtrip acceptance | LiveKit SFU + token server + worker + opt-in | Same-agent (local scratch) | `tests/test_live_sfu_integration.py` | `FAIL (SELF-VERIFIED)` | `--group livekit --json` (`NEXUS_ACCEPTANCE_LIVE_SFU=1`, `NEXUS_ACCEPTANCE_AUTH_TOKEN`, `NEXUS_TENANT_ID=tenant-c7`, `mock STT/TTS, local_dev KMS, non-strict http JWKS`): `exit_code=1` (`3 passed, 1 failed in 2.57s`); C.8 `DIAGNOSTIC` (`30` runs): `exit_code=0` | `livekit/livekit-server@sha256:27d72fa264baa4db4e635b3b6df12d185b4a95fee5f2ddce03e06d150d599e0e`; C.8 `DIAGNOSTIC`: run 1 `207.0242 ms`, runs 2–30 `median=0.3372 ms`, `p95=0.5629 ms`, `max=0.6771 ms` (`0` post-latency assertions); strict HTTPS, real providers, real OCI KMS, and prod stack NOT verified; containers & Colima stopped | `docs/FINAL_ACCEPTANCE_REPORT.md` | `test_live_sfu_end_to_end_interruption_and_barge_in` cold SCTP `publish_data` took `208.42 ms` (`< 50.0` threshold) on Colima VM | User decision on latency criterion (steady-state median, VM budget, or native host) |
+| `T-EXT-LK` | `REQ-RM-P4-VOICE` | Live LiveKit SFU WebRTC audio roundtrip acceptance | LiveKit SFU + token server + worker + opt-in | Same-agent (local scratch) | `tests/test_live_sfu_integration.py`, `src/core/livekit_worker.py` | `FAIL (SELF-VERIFIED)` | `--group livekit --json` (`NEXUS_ACCEPTANCE_LIVE_SFU=1`, `mock STT/TTS, local_dev KMS, non-strict http JWKS`): `exit_code=1` (`2 failed, 2 passed in 17.34s`); offline `7 passed` | `ca35f61` wired `"interrupt"` -> `barge_in` ack & `neg1`/`neg2` passed; `9928edf` failed non-silent `peak > 0` check because `MockSTT`/`MockTTS` emit `peak == 0`; `30 ms` / `120 ms` `NOT_RUN` pending native-host benchmark; containers & Colima stopped | `docs/FINAL_ACCEPTANCE_REPORT.md` | With `MockSTT`/`MockTTS`, `livekit_worker` emits only silence frames (`peak == 0`), so non-silent TTS audio cannot be observed without real providers or worker speech trigger | Run `--group livekit` with real STT/TTS on native/prod host |
 | `T-EXT-MEDIA` | `REQ-ADR-005/015` | Live paid LLM/STT/TTS provider smoke checks | Billing opt-in + keys | App & Media Operator | `src/core/external_acceptance.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `--allow-paid-provider-calls` & API keys | Obtain explicit billing authorization |

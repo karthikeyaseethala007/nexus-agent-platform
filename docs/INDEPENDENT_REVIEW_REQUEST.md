@@ -73,7 +73,29 @@
 
 ---
 
-### Group D — Status Documentation, Owner Matrix, Demo Checklist & Phase C.3 Docs (Unreviewed)
+### Group D — LiveKit Worker DataChannel Interrupt Handler (Phase C.10, Unreviewed)
+- **Commits:** `ca35f61`
+- **Command:**
+  ```bash
+  git diff ca35f61^..ca35f61 -- poc/voice-agent/src/ poc/voice-agent/tests/
+  ```
+- **Files:**
+  - `poc/voice-agent/src/core/livekit_worker.py` (`build_interrupt_data_handler`, `agent.room = ctx.room`, `data_received` + `participant_connected` wiring)
+  - `poc/voice-agent/tests/test_worker_interrupt_handler.py` (`7` offline unit tests)
+- **Security Properties to Check:**
+  1. Caller-only binding: accepts `"interrupt"` only from the session's bound caller participant; ignores agent (`nexus-agent-*`), local participant, `None`, and any second participant.
+  2. `1 KB` (`1024` bytes) payload cap and strict JSON schema (`isinstance(parsed, dict)` and `parsed.get("event") == "interrupt"`).
+  3. Per-session sliding-window rate limit (`5` per `1.0s`); excess dropped.
+  4. Exception isolation: never raises out of `on_data_received` or `_dispatch_interrupt`; logs only exception type name.
+  5. Idempotent and safe when idle (`ConversationState.LISTENING` / not speaking).
+  6. Zero logging of raw payloads or full identities.
+- **Exercising Tests:**
+  - `pytest tests/test_worker_interrupt_handler.py -v` (`7 passed in 1.43s`)
+  - Offline baseline: `288 passed, 7 skipped in 16.10s`
+
+---
+
+### Group E — Status Documentation, Owner Matrix, Demo Checklist & Phase C.3–C.10 Docs (Unreviewed)
 - **Commits:** `b43de1a`, `74502bb`, `c45a94b`, plus the Phase C.3 review-package & status-doc commits created after this file
 - **Command:**
   ```bash
