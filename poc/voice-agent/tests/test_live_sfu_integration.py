@@ -58,14 +58,54 @@ async def fetch_token(room: str, identity: str) -> str:
             return data["token"]
 
 
+async def fetch_dispatched_session_token(identity: str) -> tuple[str, str]:
+    """
+    Mirrors src/web/static/app.js: ensures a tenant agent exists, starts a
+    dispatched voice session via POST /api/v1/sessions, and fetches /api/token
+    with session_id so LiveKitSessionDispatcher dispatches the worker.
+    """
+    tenant_id = _resolve_tenant_id()
+    headers = {**_auth_headers(), "Content-Type": "application/json"}
+    agent_id = "c7-live-sfu-agent"
+    async with aiohttp.ClientSession() as session:
+        async with session.post(
+            f"{TOKEN_SERVER_URL}/api/v1/agents",
+            headers=headers,
+            json={
+                "agent_id": agent_id,
+                "name": "C7 Live SFU Agent",
+                "model_id": "openai/gpt-4o-mini",
+                "credential_mode": "CENTRAL",
+                "tenant_id": tenant_id,
+            },
+        ) as agent_resp:
+            assert agent_resp.status == 200, f"Agent upsert failed: {agent_resp.status}"
+
+        async with session.post(
+            f"{TOKEN_SERVER_URL}/api/v1/sessions",
+            headers=headers,
+            json={"tenant_id": tenant_id, "agent_id": agent_id},
+        ) as sess_resp:
+            assert sess_resp.status == 200, f"Session start failed: {sess_resp.status}"
+            sess_data = await sess_resp.json()
+            sess = sess_data["session"]
+            session_id = sess["session_id"]
+            room_name = sess["livekit_room"]
+
+        token_url = f"{TOKEN_SERVER_URL}/api/token?session_id={session_id}&room={room_name}&identity={identity}"
+        async with session.get(token_url, headers=_auth_headers()) as tok_resp:
+            assert tok_resp.status == 200, f"Token request failed: {tok_resp.status}"
+            tok_data = await tok_resp.json()
+            return tok_data["token"], room_name
+
+
 @pytest.mark.asyncio
 async def test_live_sfu_browser_agent_audio_roundtrip():
     """Validates complete WebRTC audio path: Client -> LiveKit SFU -> Agent Worker -> Audio Playout."""
-    room_name = _tenant_room("integration-01")
     caller_identity = "client-caller-01"
 
-    # 1. Fetch token from running token server
-    token = await fetch_token(room=room_name, identity=caller_identity)
+    # 1. Start dispatched session & fetch token from running token server
+    token, room_name = await fetch_dispatched_session_token(identity=caller_identity)
     assert token is not None
 
     # 2. Connect client participant to local LiveKit SFU
@@ -103,17 +143,19 @@ async def test_live_sfu_browser_agent_audio_roundtrip():
         await asyncio.sleep(0.01)
 
     # 4. Wait for agent worker to join and publish its audio track (or legal disclosure)
-    # The worker daemon running in background will join room 'nexus-voice-integration-01'
     start_wait = time.time()
     while time.time() - start_wait < 8.0:
-        if subscribed_tracks or len(client_room.remote_participants) > 0:
+        if len(client_room.remote_participants) > 0 and len(frames_received) > 0:
             break
         await asyncio.sleep(0.2)
 
-    # Verify remote participant joined (agent)
+    # Verify remote participant joined (agent) and audio frames arrived
     remote_ids = [p.identity for p in client_room.remote_participants.values()]
     print(f"\n[LIVE INTEGRATION] Remote participants in room: {remote_ids}")
     print(f"[LIVE INTEGRATION] Subscribed tracks count: {len(subscribed_tracks)}")
+    assert len(client_room.remote_participants) > 0, "Expected agent worker participant to join room"
+    assert len(subscribed_tracks) > 0, "Expected agent worker to publish an audio track"
+    assert len(frames_received) > 0, "Expected audio frames back from agent worker"
 
     # 5. Clean disconnect
     await client_room.disconnect()
@@ -168,10 +210,9 @@ async def test_live_sfu_two_concurrent_sessions_isolation():
 @pytest.mark.asyncio
 async def test_live_sfu_end_to_end_interruption_and_barge_in():
     """Measures end-to-end interruption latency across LiveKit SFU data channel and audio flush."""
-    room_name = _tenant_room("bargein-test")
     caller_id = "caller-interrupter"
 
-    token = await fetch_token(room=room_name, identity=caller_id)
+    token, _room_name = await fetch_dispatched_session_token(identity=caller_id)
     client_room = rtc.Room()
     barge_in_events = []
     barge_in_future = asyncio.Future()
