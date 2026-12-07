@@ -20,15 +20,14 @@
 | **Local PG16 Scratch Acceptance** | `.venv/bin/python -m src.core.external_acceptance --group postgres`, 6 `*postgres*` files, and `test_phase2c_fault_injection.py` against ephemeral `postgres:16-alpine` (`127.0.0.1:5433`, `apply_schema_migrations` via `nexus_admin`) | `0` | `--group postgres`: `PASS: 1`; 6-file run: `34 passed` (`0 skipped`); `test_phase2c_fault_injection.py`: `7 passed` (`4` on `backend=postgres (verified scratch DB)`, `3` non-DB; runs on SQLite offline); `3/3` negative checks refused; container/Colima cleaned up. **Review history:** `d5ddb1ae` & `3032aa73` `APPROVED WITH CONDITIONS`; `d6df0af0` `NOT APPROVED` on `2e16412`/`688171d`; commits `d1fb2c0`, `382c8ca`, `366c973` + `maint_url` update **awaiting independent review** | `PASS (LOCAL SCRATCH, SELF-VERIFIED, SAME-AGENT DBA)` |
 | **Python 3.12 Clean-Clone Verification** | Clean clone of `c5e6151` + `venv312` (`Python 3.12.14`) | `0` | `66 passed in 13.21s` (guard/Stage 3K/Phase B) + `275 passed, 7 skipped in 15.08s` (offline baseline); temp clone & venv deleted | `PASS (SELF-VERIFIED)` |
 
-> **Requirements Matrix (`docs/REMAINING_WORK.md`):** `27` tracked rows (`3` `PASS`, `11` `PASS (Offline)`, `2` `PASS (Offline; Independent Review Required)`, `10` `BLOCKED (Infra)`, `1` `BLOCKED (A1=NO)`) + `3` `DEFERRED` items (`30` total). Review package: `docs/POSTGRES_SECURITY_REVIEW_PACKAGE.md`.
+> **Requirements Matrix (`docs/REMAINING_WORK.md`):** `27` tracked rows (`3` `PASS`, `11` `PASS (Offline)`, `2` `PASS (Offline; Independent Review Required)`, `1` `PASS (Clean Clone, SELF-VERIFIED)`, `1` `PASS (LOCAL SCRATCH, SELF-VERIFIED, SAME-AGENT DBA) / BLOCKED (Infra)`, `9` `BLOCKED (Infra)`) + `3` `DEFERRED` items (`30` total). Review package: `docs/POSTGRES_SECURITY_REVIEW_PACKAGE.md`.
 
 ---
 
 ## 2. Explicit Blockers & Required Authorizations
 
-1. **Python 3.12 Verification (`A1=YES`):** Authorize creating a temporary Python 3.12 virtualenv outside `.venv`, installing the updated `requirements.txt` / `pyproject.toml`, and running the offline baseline on Python 3.12.
-2. **Independent Security Review Required:** Independently review the hardened PostgreSQL destructive-test safeguard (`NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1` + `nexus_scratch_marker` check in `src/core/db_config.py`, `src/core/external_acceptance.py`, and all 6 Postgres test files) before any live database test run.
-3. **External Infrastructure Handoff (Stage 3I.6–3I.8 & 3K):**
+1. **Independent Security Review Required:** Independently review Phase C/C.2 commits (`b08f801`, `13f5b62`, `b43de1a`, `fab35ba`, `74502bb`) and Spec-Kit setup (`docs/SPEC_KIT_INSTALL.md`). *(Prior Phase B commit `c5e6151` was reviewed `APPROVED`.)*
+2. **External Infrastructure Handoff (Stage 3I.6–3I.8 & 3K, see `docs/EXTERNAL_ACCEPTANCE_OWNERS.md`):**
    - **DBA:** Isolated `nexus_integration_test` DB (`NEXUS_DB_TEST_URL`, `NEXUS_DB_TEST_MAINT_URL`, `nexus_scratch_marker` table/row) + runtime/maintenance/out-of-band migration Vault refs + `__nexus_central__` OpenRouter confirmation.
    - **OCI Admin:** Real tenancy/compartment/Vault/KMS OCIDs, HTTPS KMS endpoints, Vault secret refs, IAM policy confirmation, and authorized OCI execution identity.
    - **IdP Admin:** HTTPS `NEXUS_OIDC_ISSUER`, `NEXUS_OIDC_JWKS_URL`, `NEXUS_OIDC_AUDIENCE`, `RS256` confirmation.

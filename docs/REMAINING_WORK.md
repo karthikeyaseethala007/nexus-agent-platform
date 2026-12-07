@@ -9,10 +9,11 @@
   - `PASS`: **`3`** (`REQ-ADR-000`, `REQ-ADR-001`, `REQ-RM-P1`)
   - `PASS (Offline)`: **`11`** (`REQ-ADR-006`, `007`, `008`, `010`, `012`, `014`, `015`, `REQ-DEC-001/006`, `REQ-RM-P3`, `P5`, `P6`)
   - `PASS (Offline; Independent Review Required)`: **`2`** (`REQ-ADR-021/022`, `REQ-PG-DESTRUCTIVE-GUARD`)
-  - `BLOCKED (Infra)`: **`10`** (`REQ-ADR-002/013`, `003/011/017`, `004`, `005/018`, `009/019`, `016/020`, `REQ-DEC-003`, `REQ-RM-P2`, `P4-VOICE`, `P7`)
-  - `PASS (Python 3.12 Clean Clone, SELF-VERIFIED)`: **`1`** (`REQ-DEC-007`)
+  - `PASS (Clean Clone, SELF-VERIFIED)`: **`1`** (`REQ-DEC-007`)
+  - `PASS (LOCAL SCRATCH, SELF-VERIFIED, SAME-AGENT DBA) / BLOCKED (Infra)`: **`1`** (`REQ-ADR-009/019`)
+  - `BLOCKED (Infra)`: **`9`** (`REQ-ADR-002/013`, `003/011/017`, `004`, `005/018`, `016/020`, `REQ-DEC-003`, `REQ-RM-P2`, `P4-VOICE`, `P7`)
 - **Section 2 Deferred Items:** **`3`** (Phase 4 WhatsApp Business Cloud API, Phase 6 autonomous production patching, live cloud provisioning & paid provider smoke calls)
-- **Combined Total:** `16` passing/offline-verified, `11` blocked, `3` deferred (`30` items).
+- **Combined Total:** `18` passing/offline-or-local-verified (`1` partial local scratch + infra blocked), `9` blocked, `3` deferred (`30` items).
 
 ---
 

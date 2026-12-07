@@ -1,8 +1,8 @@
 # Stage 3L — Pre-Handoff Readiness Report
 
-**Date:** 2026-12-04
+**Date:** 2026-12-07
 **Workspace:** `/Users/karthikeya.s/Documents/agent` (App root: `poc/voice-agent`)
-**Status Summary:** Offline baseline on `.venv` (`234 passed, 7 skipped`), JS syntax (`JS_SYNTAX_OK`), and gated acceptance runner (`exit_code=2`, `7 BLOCKED`) are verified. Python 3.12 baseline (`venv312` using `requirements.txt`) failed collection (`19 errors`, `exit_code=2`) due to unpinned `livekit-agents>=1.8.13` resolving to `2.0.0b2` (incompatible with `livekit-plugins-cartesia==1.9.1`). Live external acceptance remains `BLOCKED` on 18 unresolved manifest placeholders and missing external infrastructure/owner contacts.
+**Status Summary:** Offline baseline on `.venv` (`281 passed, 7 skipped` on 2026-12-07), Python 3.12 clean-clone baseline (`275 passed, 7 skipped` + `66 passed` on `c5e6151`), JS syntax (`JS_SYNTAX_OK`), and gated acceptance runner (`exit_code=2`, `7 BLOCKED`) are verified (`SELF-VERIFIED`). Live external acceptance remains `BLOCKED` on missing external infrastructure / unapproved image downloads (`D1=NO`, `D2=NO`).
 
 ---
 
