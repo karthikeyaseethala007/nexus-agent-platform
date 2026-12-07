@@ -163,3 +163,6 @@ poc/voice-agent/phase-*-results/
 # Local IDE agent skill symlinks (machine-specific paths)
 .agents/
 
+# Local review diff export
+nexus_review.diff
+
