@@ -1,9 +1,9 @@
 # Nexus Autonomous Progress Ledger
 
 **Last Updated:** 2026-12-07
-**Git HEAD:** `c5e6151` (`main`) — Phase B hardening (`c5e6151`) reviewed `APPROVED` (`c519d03f`) before commit; Phase C commits pending independent review.
+**Git HEAD:** `b43de1a`+ (`main`) — Phase B (`c5e6151`) reviewed `APPROVED` (`c519d03f`); Phase C (`b08f801`, `13f5b62`, `b43de1a`) and Phase C.2 commits are `SELF-VERIFIED` and awaiting independent review.
 **Overall Verdict:** **`LOCALLY VERIFIED (PY3.14 & PY3.12, SELF-VERIFIED) — EXTERNAL ACCEPTANCE PENDING`**
-**Current Task:** Phase C bounded run complete (`SYNC`, `PYTHON 3.12`, `REDIS` guard offline, `OWNER MATRIX`, `DEMO CHECKLIST`, `DOCUMENT`); live `Redis` and `LiveKit` containers `BLOCKED` (no cached Docker images in Colima).
+**Current Task:** Phase C.2 Part A (`redis_guard` hardening + `--redis-mode readonly|scratch`) complete (`281 passed, 7 skipped`); Parts B & C (`D1=NO`, `D2=NO`) remain `BLOCKED` on image download authorization.
 
 ---
 
