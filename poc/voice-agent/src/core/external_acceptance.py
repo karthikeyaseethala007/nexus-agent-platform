@@ -19,6 +19,7 @@ import importlib
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -86,6 +87,7 @@ class GroupResult:
     detail: str
     cost_warning: Optional[str] = None
     output_summary: Optional[str] = None
+    checks: Optional[Dict[str, str]] = None
 
 
 def _has_real_env(env: Mapping[str, str], key: str) -> bool:
@@ -516,6 +518,20 @@ def _exec_media_provider_smoke(env: Mapping[str, str]) -> Tuple[bool, str]:
     return bool(checked), f"Provider adapter readiness verified: {', '.join(checked)}"
 
 
+def _livekit_group_checks(env: Mapping[str, str], *, ok: bool, output: str) -> Dict[str, str]:
+    real_audio_enabled = (env.get("NEXUS_ACCEPTANCE_REAL_AUDIO") or "").strip() == "1"
+    has_skipped = bool(re.search(r"\b\d+\s+skipped\b", output or ""))
+    mock_status = AcceptanceStatus.PASS.value if ok else AcceptanceStatus.FAIL.value
+    if not real_audio_enabled or has_skipped:
+        audible_status = AcceptanceStatus.NOT_RUN.value
+    else:
+        audible_status = AcceptanceStatus.PASS.value if ok else AcceptanceStatus.FAIL.value
+    return {
+        "livekit_mock_mode": mock_status,
+        "livekit_audible_audio": audible_status,
+    }
+
+
 def run_acceptance_harness(
     *,
     groups: Optional[Sequence[str]] = None,
@@ -625,6 +641,11 @@ def run_acceptance_harness(
         try:
             ok, out = runner(source_env)
             safe_out = redact_secret_text(out, source_env.values())
+            group_checks = (
+                _livekit_group_checks(source_env, ok=ok, output=safe_out)
+                if group == "livekit"
+                else None
+            )
             results.append(
                 GroupResult(
                     group=group,
@@ -634,6 +655,7 @@ def run_acceptance_harness(
                     detail="Acceptance checks passed." if ok else "Acceptance checks failed.",
                     cost_warning=cost_warning,
                     output_summary=safe_out,
+                    checks=group_checks,
                 )
             )
         except Exception as exc:
@@ -646,6 +668,11 @@ def run_acceptance_harness(
                     reused_targets=targets,
                     detail=f"Acceptance check raised exception: {safe_err}",
                     cost_warning=cost_warning,
+                    checks=(
+                        {"livekit_mock_mode": AcceptanceStatus.FAIL.value, "livekit_audible_audio": AcceptanceStatus.NOT_RUN.value}
+                        if group == "livekit"
+                        else None
+                    ),
                 )
             )
 
@@ -679,6 +706,7 @@ def run_acceptance_harness(
                 "detail": r.detail,
                 "cost_warning": r.cost_warning,
                 "output_summary": r.output_summary,
+                **({"checks": r.checks} if r.checks is not None else {}),
             }
             for r in results
         ],

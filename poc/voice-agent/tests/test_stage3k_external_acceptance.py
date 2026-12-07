@@ -299,3 +299,36 @@ def test_exec_oidc_check_uses_real_builder_and_jwks_health_check(monkeypatch):
     oidc_group = next(g for g in report["groups"] if g["group"] == "oidc")
     assert "1 signing key(s)" in (oidc_group["output_summary"] or "")
     assert "src.core.auth.build_oidc_authenticator_from_env" in oidc_group["reused_targets"]
+
+
+def test_livekit_group_reports_split_checks_and_skipped_audible_is_not_run():
+    import secrets
+    env = {
+        "LIVEKIT_URL": "ws://127.0.0.1:7880",
+        "LIVEKIT_API_KEY": f"lk_key_{secrets.token_hex(4)}",
+        "LIVEKIT_API_SECRET": secrets.token_hex(16),
+        "NEXUS_ACCEPTANCE_LIVE_SFU": "1",
+    }
+    report = run_acceptance_harness(
+        groups=["livekit"],
+        env=env,
+        executors={"livekit": lambda _e: (True, "5 passed, 2 skipped in 5.37s")},
+    )
+    assert report["exit_code"] == 0
+    assert report["counts"]["PASS"] == 1
+    lk = next(g for g in report["groups"] if g["group"] == "livekit")
+    assert lk["checks"] == {
+        "livekit_mock_mode": "PASS",
+        "livekit_audible_audio": "NOT_RUN",
+    }
+
+    report_real = run_acceptance_harness(
+        groups=["livekit"],
+        env={**env, "NEXUS_ACCEPTANCE_REAL_AUDIO": "1"},
+        executors={"livekit": lambda _e: (True, "7 passed in 6.10s")},
+    )
+    lk_real = next(g for g in report_real["groups"] if g["group"] == "livekit")
+    assert lk_real["checks"] == {
+        "livekit_mock_mode": "PASS",
+        "livekit_audible_audio": "PASS",
+    }
