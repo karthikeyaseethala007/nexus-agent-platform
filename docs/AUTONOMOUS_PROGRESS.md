@@ -1,22 +1,22 @@
 # Nexus Autonomous Progress Ledger
 
 **Last Updated:** 2026-12-07
-**Git HEAD:** `1c2dca0`+ (`main`) — Phase B (`c5e6151`) reviewed `APPROVED`; Phase C/C.2–C.11 commits (`ca35f61` production handler) are `SELF-VERIFIED` and listed in `docs/INDEPENDENT_REVIEW_REQUEST.md`.
+**Git HEAD:** `b772bdd`+ (`main`) — Phase B (`c5e6151`) reviewed `APPROVED`; Phase C/C.2–C.12 commits (`ca35f61`, `9cc9cdb`, `b772bdd`) are `SELF-VERIFIED` and listed in `docs/INDEPENDENT_REVIEW_REQUEST.md`.
 **Overall Verdict:** **`LOCALLY VERIFIED (PY3.14 & PY3.12, LOCAL PG16 & REDIS SCRATCH, SELF-VERIFIED) — EXTERNAL ACCEPTANCE PENDING`**
-**Current Task:** Phase C.11 complete (`SELF-VERIFIED`, `mock STT/TTS, local_dev KMS, non-strict http JWKS`): split `test_live_sfu_integration.py` (`1c2dca0`) into 5 mock-mode tests (`--group livekit --json`: `5 passed, 2 skipped in 5.37s`, `exit_code=0`, noting `external_acceptance.py` counts skipped tests as `PASS`) and 2 `NEXUS_ACCEPTANCE_REAL_AUDIO=1` audible-audio tests (`NOT_RUN` / skipped). **C.7 correction:** earlier C.7 frames were WebRTC silence keepalive frames (`peak == 0`), not audible audio. Audible audio, `interrupt-to-silence` time, and `30 ms` / `120 ms` requirements remain `NOT_RUN` pending real/tone TTS and native-host benchmark; containers & Colima stopped.
+**Current Task:** Phase C.12 complete (`SELF-VERIFIED`, `mock STT/TTS, local_dev KMS, non-strict http JWKS`): 20/20 live flake diagnosis passed (`0/10` no-restart, `0/10` worker-restart); `external_acceptance.py` (`9cc9cdb`) splits `livekit` into `livekit_mock_mode: PASS` and `livekit_audible_audio: NOT_RUN` (`5 passed, 2 skipped in 5.35s`); `livekit_worker.py` (`b772bdd`) hardens task references and coroutine cleanup (`9 passed in 1.62s`); offline baseline `291 passed, 7 skipped in 13.17s`. Audible audio and `30 ms` / `120 ms` requirements remain `NOT_RUN`; containers & Colima stopped.
 
 ---
 
 ## 1. Verified Offline Baselines (Separated by Scope)
 - **Nexus Platform-Only Offline Baseline (`.venv`, Python `3.14.6`, 2026-12-07):**
   - Command: `cd poc/voice-agent && .venv/bin/python -m pytest --ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py -q`
-  - Result: **`288 passed, 7 skipped in 15.07s`** (`exit_code=0`)
+  - Result: **`291 passed, 7 skipped in 13.17s`** (`exit_code=0`)
 - **Python 3.12 Clean-Clone Offline Baseline (`venv312`, Python `3.12.14`, 2026-12-07):**
   - Command: `pytest --ignore-glob='*postgres*' --ignore=tests/test_live_sfu_integration.py --ignore=tests/test_harness2.py -q` (temp clone of `c5e6151`, deleted after run)
   - Result: **`275 passed, 7 skipped in 15.08s`** + **`66 passed in 13.21s`** (guard, Stage 3K, Phase B)
 - **Guard Suites & Stage 3K Acceptance Harness (2026-12-07):**
   - Command: `cd poc/voice-agent && .venv/bin/python -m pytest tests/test_postgres_isolation_guard.py tests/test_redis_isolation_guard.py tests/test_stage3k_external_acceptance.py -q`
-  - Result: **`36 passed in 0.46s`** (`exit_code=0`; `30 passed` PG+3K, `21 passed` Redis+3K)
+  - Result: **`37 passed in 0.51s`** (`exit_code=0`; `30 passed` PG+3K, `21 passed` Redis+3K)
 - **Static & Secret Verification:**
   - `node --check poc/voice-agent/src/web/static/*.js`: **`JS_SYNTAX_OK`**
   - `tomllib.load('poc/voice-agent/pyproject.toml')`: **`TOML_OK`**
@@ -44,5 +44,5 @@
 | `T-EXT-KMS` | `REQ-ADR-016/020` | Live OCI Vault KMS encrypt/decrypt acceptance | OCI Vault + IAM | OCI Admin | `src/core/kms.py`, `src/core/config_recovery.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_KMS_BACKEND=oci_vault`, OCIDs, HTTPS endpoints, OCI auth | OCI Admin supply non-secret OCIDs & IAM identity |
 | `T-EXT-OIDC` | `REQ-DEC-003` | Live Keycloak OIDC `RS256` + Redis JTI acceptance | IdP + `T-EXT-REDIS` | IdP Admin | `src/core/auth.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_OIDC_ISSUER`, `NEXUS_OIDC_JWKS_URL`, `NEXUS_REDIS_URL` | IdP Admin supply HTTPS OIDC config |
 | `T-EXT-MM` | `REQ-ADR-005/018` | Live Model Manager (`__nexus_central__` + KMS) acceptance | `T-EXT-PG` + `T-EXT-KMS` | DBA + OCI Admin | `src/core/model_manager.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_DB_RUNTIME_URL` & `oci-kms` | Complete `T-EXT-PG` & `T-EXT-KMS` |
-| `T-EXT-LK` | `REQ-RM-P4-VOICE` | Live LiveKit SFU WebRTC audio roundtrip acceptance | LiveKit SFU + token server + worker + opt-in | Same-agent (local scratch) | `tests/test_live_sfu_integration.py`, `src/core/livekit_worker.py` | `PASS (MOCK-MODE, SELF-VERIFIED) / NOT_RUN (REAL AUDIO)` | `--group livekit --json` (`NEXUS_ACCEPTANCE_LIVE_SFU=1`, `mock STT/TTS, local_dev KMS, non-strict http JWKS`): `5 passed, 2 skipped in 5.37s` (`exit_code=0`); offline `7 passed` | `ca35f61` wired `"interrupt"` -> `barge_in` ack; `1c2dca0` split mock-mode vs `NEXUS_ACCEPTANCE_REAL_AUDIO=1` (C.7 frames were `peak == 0` silence keepalives); audible audio, `interrupt-to-silence` time, and `30 ms` / `120 ms` `NOT_RUN` pending real/tone TTS & native-host benchmark; containers & Colima stopped | `docs/FINAL_ACCEPTANCE_REPORT.md` | Audible audio (`NEXUS_ACCEPTANCE_REAL_AUDIO=1`) & native-host `30 ms`/`120 ms` benchmarks `NOT_RUN` | Run with real/tone TTS on native/prod host |
+| `T-EXT-LK` | `REQ-RM-P4-VOICE` | Live LiveKit SFU WebRTC audio roundtrip acceptance | LiveKit SFU + token server + worker + opt-in | Same-agent (local scratch) | `tests/test_live_sfu_integration.py`, `src/core/livekit_worker.py`, `src/core/external_acceptance.py` | `PASS (MOCK-MODE, SELF-VERIFIED) / NOT_RUN (REAL AUDIO)` | `--group livekit --json` (`NEXUS_ACCEPTANCE_LIVE_SFU=1`, `mock STT/TTS, local_dev KMS, non-strict http JWKS`): `5 passed, 2 skipped in 5.35s` (`checks: {"livekit_mock_mode": "PASS", "livekit_audible_audio": "NOT_RUN"}`); 20/20 flake diagnosis passed; offline `9 passed` | `ca35f61`/`b772bdd` interrupt handler + hardening; `9cc9cdb` split runner checks; `1c2dca0` split live tests; audible audio & `30 ms`/`120 ms` `NOT_RUN` pending real/tone TTS & native-host benchmark; containers & Colima stopped | `docs/FINAL_ACCEPTANCE_REPORT.md` | Audible audio (`NEXUS_ACCEPTANCE_REAL_AUDIO=1`) & native-host `30 ms`/`120 ms` benchmarks `NOT_RUN` | Run with real/tone TTS on native/prod host |
 | `T-EXT-MEDIA` | `REQ-ADR-005/015` | Live paid LLM/STT/TTS provider smoke checks | Billing opt-in + keys | App & Media Operator | `src/core/external_acceptance.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `--allow-paid-provider-calls` & API keys | Obtain explicit billing authorization |

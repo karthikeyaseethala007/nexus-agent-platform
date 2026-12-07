@@ -73,25 +73,26 @@
 
 ---
 
-### Group D — LiveKit Worker DataChannel Interrupt Handler (Phase C.10, Unreviewed)
-- **Commits:** `ca35f61`
+### Group D — LiveKit Worker DataChannel Interrupt Handler & Hardening (Phase C.10 & C.12, Unreviewed)
+- **Commits:** `ca35f61`, `b772bdd`
 - **Command:**
   ```bash
-  git diff ca35f61^..ca35f61 -- poc/voice-agent/src/ poc/voice-agent/tests/
+  git diff ca35f61^..b772bdd -- poc/voice-agent/src/ poc/voice-agent/tests/
   ```
 - **Files:**
-  - `poc/voice-agent/src/core/livekit_worker.py` (`build_interrupt_data_handler`, `agent.room = ctx.room`, `data_received` + `participant_connected` wiring)
-  - `poc/voice-agent/tests/test_worker_interrupt_handler.py` (`7` offline unit tests)
-- **Security Properties to Check:**
-  1. Caller-only binding: accepts `"interrupt"` only from the session's bound caller participant; ignores agent (`nexus-agent-*`), local participant, `None`, and any second participant.
-  2. `1 KB` (`1024` bytes) payload cap and strict JSON schema (`isinstance(parsed, dict)` and `parsed.get("event") == "interrupt"`).
-  3. Per-session sliding-window rate limit (`5` per `1.0s`); excess dropped.
-  4. Exception isolation: never raises out of `on_data_received` or `_dispatch_interrupt`; logs only exception type name.
-  5. Idempotent and safe when idle (`ConversationState.LISTENING` / not speaking).
-  6. Zero logging of raw payloads or full identities.
+  - `poc/voice-agent/src/core/livekit_worker.py` (`build_interrupt_data_handler`, `agent.room = ctx.room`, `data_received` + `participant_connected` wiring, strong `tracked_tasks` set w/ `done_callback`, `coro.close()` on scheduler error)
+  - `poc/voice-agent/tests/test_worker_interrupt_handler.py` (`9` offline unit tests)
+- **Security Properties & Findings to Check:**
+  1. **Prior `agent.room` defect fixed in `ca35f61`:** Before `ca35f61`, `LiveKitVoiceAgent.__init__` initialized an unconnected `rtc.Room()`, and `nexus_voice_entrypoint` (`0b3e9b87`) connected `ctx.room` without setting `agent.room = ctx.room`, so `publish_sanitized_data_packet` raised `LIVEKIT_ROOM_DISCONNECTED` even on VAD barge-in. `ca35f61` sets `agent.room = ctx.room`.
+  2. **First-participant caller-binding limitation:** Because `POST /api/v1/sessions` `dispatch_payload` does not include `caller_identity`, `livekit_worker.py` binds `caller_identity` to the first non-agent participant in `ctx.room.remote_participants` (at startup) or `participant_connected`. It ignores agent (`nexus-agent-*`), local participant, `None`, and any second participant.
+  3. `1 KB` (`1024` bytes) payload cap and strict JSON schema (`isinstance(parsed, dict)` and `parsed.get("event") == "interrupt"`).
+  4. Per-session sliding-window rate limit (`5` per `1.0s`); excess dropped.
+  5. Exception isolation & task lifecycle (`b772bdd`): never raises out of `on_data_received` or `_dispatch_interrupt`, logs only exception type name (zero raw payloads), holds strong references in `tracked_tasks` with `add_done_callback(tracked_tasks.discard)`, and closes `coro` if `schedule(coro)` raises.
+  6. Idempotent and safe when idle (`ConversationState.LISTENING` / not speaking).
+  7. **Compliance Question (Recording Disclosure — Part 4 Read-Only):** `VoiceSession.start()` speaks `disclosure_message` synchronously inside `agent.connect_and_start()` **before** `ctx.connect()` and `publish_track(agent.audio_track)`. Because `rtc.AudioSource` has a `1000 ms` buffer (`queue_size_ms=1000`) and no caller is subscribed yet, audio spoken before `publish_track` / WebRTC subscription does **not** reliably reach a caller who joins later (`NO` / `UNKNOWN` for tail). Must be re-tested with tone or real TTS.
 - **Exercising Tests:**
-  - `pytest tests/test_worker_interrupt_handler.py -v` (`7 passed in 1.43s`)
-  - Offline baseline: `288 passed, 7 skipped in 16.10s`
+  - `pytest tests/test_worker_interrupt_handler.py -v` (`9 passed in 1.62s`)
+  - Offline baseline: `291 passed, 7 skipped in 13.17s`
 
 ---
 
