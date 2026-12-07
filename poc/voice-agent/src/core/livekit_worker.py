@@ -10,11 +10,13 @@ Phase 3B.2.1 P0.5 Hardening:
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import json
 import logging
 import os
 import signal
 import socket
+import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Optional, Tuple
 
@@ -297,10 +299,32 @@ async def nexus_voice_entrypoint(
             # Claim/reserve ownership, start VoiceSession + STT/TTS, and initialize media BEFORE joining room
             await agent.connect_and_start()
             await ctx.connect(auto_subscribe=agents.AutoSubscribe.AUDIO_ONLY)
+            agent.room = ctx.room
             if agent.audio_track:
                 await ctx.room.local_participant.publish_track(agent.audio_track)
 
             logger.info("Nexus Voice Agent joined room for tenant='%s' agent='%s' session='%s'.", tenant_id, agent_id, agent.session.session_id)
+
+            initial_caller_id: Optional[str] = None
+            for p in ctx.room.remote_participants.values():
+                pid = str(getattr(p, "identity", "") or "").strip()
+                if pid and not pid.startswith("nexus-agent-"):
+                    initial_caller_id = pid
+                    break
+
+            on_data_received, bind_caller_participant = build_interrupt_data_handler(
+                agent=agent,
+                local_identity=str(getattr(ctx.room.local_participant, "identity", "") or agent.participant_identity),
+                caller_identity=initial_caller_id,
+            )
+
+            @ctx.room.on("participant_connected")
+            def on_participant_connected(participant: rtc.RemoteParticipant):
+                bind_caller_participant(participant)
+
+            @ctx.room.on("data_received")
+            def on_room_data_received(packet: rtc.DataPacket):
+                on_data_received(packet)
 
             @ctx.room.on("track_subscribed")
             def on_track_subscribed(track: rtc.Track, publication: rtc.TrackPublication, participant: rtc.RemoteParticipant):
@@ -341,6 +365,81 @@ async def nexus_voice_entrypoint(
     finally:
         if owns_deps:
             _close_owned_repository(resolved_deps)
+
+
+_MAX_INTERRUPT_PAYLOAD_BYTES = 1024
+_INTERRUPT_RATE_LIMIT_MAX = 5
+_INTERRUPT_RATE_LIMIT_WINDOW_SEC = 1.0
+
+
+def build_interrupt_data_handler(
+    *,
+    agent: LiveKitVoiceAgent,
+    local_identity: str,
+    caller_identity: Optional[str] = None,
+    max_payload_bytes: int = _MAX_INTERRUPT_PAYLOAD_BYTES,
+    rate_limit_max: int = _INTERRUPT_RATE_LIMIT_MAX,
+    rate_limit_window_sec: float = _INTERRUPT_RATE_LIMIT_WINDOW_SEC,
+    clock: Callable[[], float] = time.monotonic,
+    task_scheduler: Optional[Callable[[Awaitable[Any]], Any]] = None,
+) -> Tuple[Callable[[Any], None], Callable[[Any], None]]:
+    """
+    Builds (on_data_received, bind_caller_participant) for LiveKit room DataChannel
+    interrupts with caller-only binding, 1 KB payload cap, strict JSON schema,
+    5/s per-session rate limit, and fail-safe exception isolation (no raw payload logging).
+    """
+    bound_caller: Optional[str] = (caller_identity or "").strip() or None
+    timestamps: deque[float] = deque()
+    schedule = task_scheduler or asyncio.create_task
+
+    def bind_caller_participant(participant: Any) -> None:
+        nonlocal bound_caller
+        try:
+            pid = str(getattr(participant, "identity", "") or "").strip()
+            if bound_caller is None and pid and pid != local_identity and not pid.startswith("nexus-agent-"):
+                bound_caller = pid
+        except Exception as exc:
+            logger.warning("Failed to inspect participant for caller binding (%s).", type(exc).__name__)
+
+    async def _dispatch_interrupt() -> None:
+        try:
+            await agent.handle_user_speech_detected()
+        except Exception as exc:
+            logger.warning("DataChannel interrupt dispatch failed (%s).", type(exc).__name__)
+
+    def on_data_received(packet: Any) -> None:
+        try:
+            sender = getattr(packet, "participant", None)
+            sender_id = str(getattr(sender, "identity", "") or "").strip()
+            if not sender_id or sender_id == local_identity or sender_id.startswith("nexus-agent-"):
+                return
+            if bound_caller is None or sender_id != bound_caller:
+                return
+
+            raw = getattr(packet, "data", None)
+            if not isinstance(raw, (bytes, bytearray)) or len(raw) == 0 or len(raw) > max_payload_bytes:
+                return
+
+            try:
+                parsed = json.loads(bytes(raw).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return
+
+            if not isinstance(parsed, dict) or parsed.get("event") != "interrupt":
+                return
+
+            now = float(clock())
+            while timestamps and (now - timestamps[0]) >= rate_limit_window_sec:
+                timestamps.popleft()
+            if len(timestamps) >= rate_limit_max:
+                return
+            timestamps.append(now)
+
+            schedule(_dispatch_interrupt())
+        except Exception as exc:
+            logger.warning("DataChannel interrupt handler error (%s).", type(exc).__name__)
+
+    return on_data_received, bind_caller_participant
 
 
 async def consume_participant_audio(agent: LiveKitVoiceAgent, stream: rtc.AudioStream) -> None:
