@@ -33,6 +33,11 @@ from src.core.config_recovery import (
     redact_secret_text,
 )
 from src.core.db_config import RuntimeDatabaseIdentityError, assert_isolated_test_db_url
+from src.core.redis_guard import (
+    IsolatedRedisIdentityError,
+    assert_isolated_test_redis_url,
+    assert_scratch_redis_marker_on_client,
+)
 
 
 class AcceptanceStatus(str, Enum):
@@ -162,7 +167,22 @@ def check_postgres_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
 
 
 def check_redis_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
-    has_url = _has_real_env(env, "NEXUS_REDIS_URL")
+    opt_in_ok = env.get("NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS") == "1"
+    test_url = (env.get("NEXUS_REDIS_TEST_URL") or "").strip()
+    url_ok = False
+    url_detail = "Missing NEXUS_REDIS_TEST_URL (fallback to NEXUS_REDIS_URL is prohibited)"
+    if _has_real_env(env, "NEXUS_REDIS_TEST_URL"):
+        try:
+            assert_isolated_test_redis_url(
+                test_url,
+                label="NEXUS_REDIS_TEST_URL",
+                env=env,
+                require_destructive_opt_in=False,
+            )
+            url_ok = True
+            url_detail = "NEXUS_REDIS_TEST_URL validated for isolated scratch Redis (redacted)"
+        except IsolatedRedisIdentityError as exc:
+            url_detail = redact_secret_text(str(exc), env.values())
     return [
         PrerequisiteCheck(
             name="redis_installed",
@@ -170,9 +190,16 @@ def check_redis_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
             detail="redis package available" if _pkg_installed("redis") else "redis package missing",
         ),
         PrerequisiteCheck(
-            name="redis_url",
-            satisfied=has_url,
-            detail="NEXUS_REDIS_URL configured (redacted)" if has_url else "Missing NEXUS_REDIS_URL",
+            name="destructive_redis_opt_in",
+            satisfied=opt_in_ok,
+            detail="NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS=1 verified"
+            if opt_in_ok
+            else "Set NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS=1 to authorize destructive scratch Redis tests",
+        ),
+        PrerequisiteCheck(
+            name="isolated_test_redis_url",
+            satisfied=url_ok,
+            detail=url_detail,
         ),
     ]
 
@@ -336,12 +363,34 @@ def _run_pytest_files(files: Sequence[str], *, cwd: Path, env: Mapping[str, str]
 
 
 def _exec_redis_check(env: Mapping[str, str]) -> Tuple[bool, str]:
+    import time
     from src.core.auth import RedisJTIRevocationStore
 
-    store = RedisJTIRevocationStore(redis_url=env["NEXUS_REDIS_URL"])
-    # Non-mutating read check against a nonexistent JTI verifies live Redis connectivity & fail-closed behavior
-    revoked = store.is_revoked("stage3k-nonexistent-jti-probe")
-    return (revoked is False), f"Redis JTI store connectivity verified (probe_revoked={revoked})."
+    test_url = assert_isolated_test_redis_url(
+        env.get("NEXUS_REDIS_TEST_URL", ""),
+        label="NEXUS_REDIS_TEST_URL",
+        env=env,
+        require_destructive_opt_in=True,
+    )
+    store = RedisJTIRevocationStore(redis_url=test_url)
+    # Verify scratch marker on target Redis BEFORE any write or FLUSH
+    assert_scratch_redis_marker_on_client(store._client)
+    if not store.health_check():
+        return False, "Redis PING health check failed."
+
+    probe_jti = "stage3k-nonexistent-jti-probe"
+    revoked_before = store.is_revoked(probe_jti)
+    if revoked_before is not False:
+        return False, f"Unexpected pre-write state for probe JTI (revoked={revoked_before})."
+
+    write_jti = f"stage3k-scratch-write-{int(time.time() * 1000)}"
+    store.revoke_jti(write_jti, expires_at=time.time() + 60.0)
+    revoked_after = store.is_revoked(write_jti)
+    store._client.delete(store._key(write_jti))
+    return (
+        revoked_before is False and revoked_after is True,
+        f"Scratch Redis connectivity, marker, PING, and JTI write/read verified (probe_revoked={revoked_before}, write_revoked={revoked_after}).",
+    )
 
 
 def _exec_oci_kms_check(env: Mapping[str, str]) -> Tuple[bool, str]:

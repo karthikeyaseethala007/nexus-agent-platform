@@ -36,7 +36,10 @@ def test_individual_group_selection_marks_others_not_run():
 
 def test_exit_codes_distinguish_pass_fail_and_blocked():
     # PASS -> 0
-    env_redis = {"NEXUS_REDIS_URL": "rediss://:secretPass123@redis.internal:6379/0"}
+    env_redis = {
+        "NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1",
+        "NEXUS_REDIS_TEST_URL": "rediss://:secretPass123@127.0.0.1:16379/0",
+    }
     pass_report = run_acceptance_harness(
         groups=["redis"],
         env=env_redis,
@@ -79,7 +82,12 @@ def test_secret_redaction_in_harness_output_and_exceptions(capsys):
 
     report = run_acceptance_harness(
         groups=["redis"],
-        env={"NEXUS_REDIS_URL": secret_redis, "OPENROUTER_API_KEY": secret_sk},
+        env={
+            "NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1",
+            "NEXUS_REDIS_TEST_URL": "rediss://:TestRedisPass@127.0.0.1:16379/0",
+            "NEXUS_REDIS_URL": secret_redis,
+            "OPENROUTER_API_KEY": secret_sk,
+        },
         executors={"redis": _leaky_executor},
     )
     serialized = json.dumps(report)
@@ -133,7 +141,10 @@ def test_prerequisites_only_never_executes_live_runners():
 
     report = run_acceptance_harness(
         groups=["redis"],
-        env={"NEXUS_REDIS_URL": "rediss://:pass@redis:6379/0"},
+        env={
+            "NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1",
+            "NEXUS_REDIS_TEST_URL": "rediss://:pass@127.0.0.1:16379/0",
+        },
         prerequisites_only=True,
         executors={"redis": _should_not_run},
     )
