@@ -382,15 +382,17 @@ def build_interrupt_data_handler(
     rate_limit_window_sec: float = _INTERRUPT_RATE_LIMIT_WINDOW_SEC,
     clock: Callable[[], float] = time.monotonic,
     task_scheduler: Optional[Callable[[Awaitable[Any]], Any]] = None,
+    active_tasks: Optional[set[Any]] = None,
 ) -> Tuple[Callable[[Any], None], Callable[[Any], None]]:
     """
     Builds (on_data_received, bind_caller_participant) for LiveKit room DataChannel
     interrupts with caller-only binding, 1 KB payload cap, strict JSON schema,
-    5/s per-session rate limit, and fail-safe exception isolation (no raw payload logging).
+    5/s per-session rate limit, strong task tracking, and fail-safe exception isolation.
     """
     bound_caller: Optional[str] = (caller_identity or "").strip() or None
     timestamps: deque[float] = deque()
     schedule = task_scheduler or asyncio.create_task
+    tracked_tasks: set[Any] = active_tasks if active_tasks is not None else set()
 
     def bind_caller_participant(participant: Any) -> None:
         nonlocal bound_caller
@@ -435,7 +437,17 @@ def build_interrupt_data_handler(
                 return
             timestamps.append(now)
 
-            schedule(_dispatch_interrupt())
+            coro = _dispatch_interrupt()
+            try:
+                task = schedule(coro)
+            except Exception as exc:
+                coro.close()
+                logger.warning("DataChannel interrupt schedule failed (%s).", type(exc).__name__)
+                return
+            if task is not None:
+                tracked_tasks.add(task)
+                if hasattr(task, "add_done_callback"):
+                    task.add_done_callback(tracked_tasks.discard)
         except Exception as exc:
             logger.warning("DataChannel interrupt handler error (%s).", type(exc).__name__)
 

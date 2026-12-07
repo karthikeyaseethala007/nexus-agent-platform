@@ -224,3 +224,51 @@ async def test_interrupt_while_idle_is_safe_and_idempotent() -> None:
     await asyncio.gather(*tasks)
     assert agent.session.state == ConversationState.LISTENING
     assert len(room.local_participant.published) == 1
+
+
+@pytest.mark.asyncio
+async def test_rapid_back_to_back_interrupts_and_task_reference_release() -> None:
+    room = _FakeRoom()
+    agent = _make_agent(room)
+    await agent.session.start()
+
+    tracked: set[Any] = set()
+    on_data, _ = build_interrupt_data_handler(
+        agent=agent,
+        local_identity="nexus-agent-test1234",
+        caller_identity="caller-1",
+        active_tasks=tracked,
+    )
+    caller = _FakeParticipant("caller-1")
+    pkt = _FakePacket(data=json.dumps({"event": "interrupt"}).encode("utf-8"), participant=caller)
+
+    on_data(pkt)
+    on_data(pkt)
+    assert len(tracked) == 2
+
+    await asyncio.gather(*list(tracked))
+    await asyncio.sleep(0)
+    assert len(tracked) == 0
+    assert agent.session.state == ConversationState.LISTENING
+    assert len(room.local_participant.published) == 2
+
+
+@pytest.mark.asyncio
+async def test_scheduler_exception_closes_coroutine_without_warning(recwarn: Any) -> None:
+    room = _FakeRoom()
+    agent = _make_agent(room)
+
+    def _failing_scheduler(coro: Any) -> Any:
+        raise RuntimeError("scheduler down")
+
+    on_data, _ = build_interrupt_data_handler(
+        agent=agent,
+        local_identity="nexus-agent-test1234",
+        caller_identity="caller-1",
+        task_scheduler=_failing_scheduler,
+    )
+    on_data(_FakePacket(data=json.dumps({"event": "interrupt"}).encode("utf-8"), participant=_FakeParticipant("caller-1")))
+    import gc
+    gc.collect()
+    unawaited = [w for w in recwarn if issubclass(w.category, RuntimeWarning) and "never awaited" in str(w.message)]
+    assert unawaited == []
