@@ -1,9 +1,9 @@
 # Nexus Autonomous Progress Ledger
 
 **Last Updated:** 2026-12-07
-**Git HEAD:** `c02810a`+ (`main`) — Phase B (`c5e6151`) reviewed `APPROVED`; Phase C/C.2/C.3/C.4 commits are `SELF-VERIFIED` and listed in `docs/INDEPENDENT_REVIEW_REQUEST.md`.
+**Git HEAD:** `1ae2244`+ (`main`) — Phase B (`c5e6151`) reviewed `APPROVED`; Phase C/C.2/C.3/C.4/C.5 commits are `SELF-VERIFIED` and listed in `docs/INDEPENDENT_REVIEW_REQUEST.md`.
 **Overall Verdict:** **`LOCALLY VERIFIED (PY3.14 & PY3.12, LOCAL PG16 & REDIS SCRATCH, SELF-VERIFIED) — EXTERNAL ACCEPTANCE PENDING`**
-**Current Task:** Phase C.4 complete: full-stack local LiveKit scratch stack (`PG16 + Redis + livekit/livekit-server:v1.7.2 + src.web.server + livekit_worker`) started cleanly on loopback, and `--group livekit` failed (`exit_code=1`, `3 failed in 0.12s` with `401` on `/api/token` because `test_live_sfu_integration.py` sends static `DEV_AUTH_TOKEN` instead of a signed JWT); containers & Colima stopped.
+**Current Task:** Phase C.5 complete (`SELF-VERIFIED`, `mock STT/TTS, local_dev KMS`): full-stack local LiveKit scratch stack with loopback JWKS/RS256 OIDC auth started cleanly; RS256 token verification passed (`401` resolved), and `--group livekit` failed (`exit_code=1`, `3 failed in 0.13s`) with `403 ERR_ROOM_TENANT_FORBIDDEN` on legacy room names in `test_live_sfu_integration.py` (does not cover real providers, real OCI KMS, or the production stack); containers & Colima stopped.
 
 ---
 
@@ -16,7 +16,7 @@
   - Result: **`275 passed, 7 skipped in 15.08s`** + **`66 passed in 13.21s`** (guard, Stage 3K, Phase B)
 - **Guard Suites & Stage 3K Acceptance Harness (2026-12-07):**
   - Command: `cd poc/voice-agent && .venv/bin/python -m pytest tests/test_postgres_isolation_guard.py tests/test_redis_isolation_guard.py tests/test_stage3k_external_acceptance.py -q`
-  - Result: **`36 passed in 0.49s`** (`exit_code=0`; `30 passed` PG+3K, `21 passed` Redis+3K)
+  - Result: **`36 passed in 0.46s`** (`exit_code=0`; `30 passed` PG+3K, `21 passed` Redis+3K)
 - **Static & Secret Verification:**
   - `node --check poc/voice-agent/src/web/static/*.js`: **`JS_SYNTAX_OK`**
   - `tomllib.load('poc/voice-agent/pyproject.toml')`: **`TOML_OK`**
@@ -44,5 +44,5 @@
 | `T-EXT-KMS` | `REQ-ADR-016/020` | Live OCI Vault KMS encrypt/decrypt acceptance | OCI Vault + IAM | OCI Admin | `src/core/kms.py`, `src/core/config_recovery.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_KMS_BACKEND=oci_vault`, OCIDs, HTTPS endpoints, OCI auth | OCI Admin supply non-secret OCIDs & IAM identity |
 | `T-EXT-OIDC` | `REQ-DEC-003` | Live Keycloak OIDC `RS256` + Redis JTI acceptance | IdP + `T-EXT-REDIS` | IdP Admin | `src/core/auth.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_OIDC_ISSUER`, `NEXUS_OIDC_JWKS_URL`, `NEXUS_REDIS_URL` | IdP Admin supply HTTPS OIDC config |
 | `T-EXT-MM` | `REQ-ADR-005/018` | Live Model Manager (`__nexus_central__` + KMS) acceptance | `T-EXT-PG` + `T-EXT-KMS` | DBA + OCI Admin | `src/core/model_manager.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `NEXUS_DB_RUNTIME_URL` & `oci-kms` | Complete `T-EXT-PG` & `T-EXT-KMS` |
-| `T-EXT-LK` | `REQ-RM-P4-VOICE` | Live LiveKit SFU WebRTC audio roundtrip acceptance | LiveKit SFU + token server + worker + opt-in | Same-agent (local scratch) | `tests/test_live_sfu_integration.py` | `FAIL (SELF-VERIFIED)` | `--group livekit --json` (`NEXUS_ACCEPTANCE_LIVE_SFU=1`): `exit_code=1` (`3 failed in 0.12s`, `401` on `/api/token`) | `livekit/livekit-server@sha256:27d72fa264baa4db4e635b3b6df12d185b4a95fee5f2ddce03e06d150d599e0e`; full stack started, containers & Colima stopped | `docs/FINAL_ACCEPTANCE_REPORT.md` | `test_live_sfu_integration.py` sends static `DEV_AUTH_TOKEN` instead of signed JWT required by `server.py` | Update `test_live_sfu_integration.py` (with approval) to mint signed HS256/OIDC JWT |
+| `T-EXT-LK` | `REQ-RM-P4-VOICE` | Live LiveKit SFU WebRTC audio roundtrip acceptance | LiveKit SFU + token server + worker + opt-in | Same-agent (local scratch) | `tests/test_live_sfu_integration.py` | `FAIL (SELF-VERIFIED)` | `--group livekit --json` (`NEXUS_ACCEPTANCE_LIVE_SFU=1`, `NEXUS_ACCEPTANCE_AUTH_TOKEN` RS256 JWT + loopback JWKS; `mock STT/TTS, local_dev KMS`): `exit_code=1` (`3 failed in 0.13s`, `403 ERR_ROOM_TENANT_FORBIDDEN` on `/api/token`) | `livekit/livekit-server@sha256:27d72fa264baa4db4e635b3b6df12d185b4a95fee5f2ddce03e06d150d599e0e`; RS256 OIDC auth passed (`401` resolved); does not cover real providers, real OCI KMS, or prod stack; containers & Colima stopped | `docs/FINAL_ACCEPTANCE_REPORT.md` | Legacy room names in `test_live_sfu_integration.py` lack `_tenant_room_prefix(tenant_id)` (`nexus-voice-<tenant_id>-`) | Update `test_live_sfu_integration.py` room names to tenant-scoped prefix (with approval) or run against tenant-prefixed rooms |
 | `T-EXT-MEDIA` | `REQ-ADR-005/015` | Live paid LLM/STT/TTS provider smoke checks | Billing opt-in + keys | App & Media Operator | `src/core/external_acceptance.py` | `BLOCKED` | `NOT_RUN` (`exit_code=2`) | N/A | `docs/ACCEPTANCE_HANDOFF_CHECKLISTS.md` | Missing `--allow-paid-provider-calls` & API keys | Obtain explicit billing authorization |

@@ -17,9 +17,14 @@ DEV_AUTH_TOKEN = "nexus-dev-authorized-token-2026"
 
 
 async def fetch_token(room: str, identity: str) -> str:
-    """Fetches LiveKit JWT from the local token server using dev auth."""
+    """Fetches LiveKit JWT from the local token server using dev or acceptance auth."""
     url = f"{TOKEN_SERVER_URL}/api/token?room={room}&identity={identity}"
-    headers = {"X-Nexus-Auth": DEV_AUTH_TOKEN}
+    acceptance_token = os.environ.get("NEXUS_ACCEPTANCE_AUTH_TOKEN", "").strip()
+    headers = (
+        {"Authorization": f"Bearer {acceptance_token}"}
+        if acceptance_token
+        else {"X-Nexus-Auth": DEV_AUTH_TOKEN}
+    )
     async with aiohttp.ClientSession() as session:
         async with session.get(url, headers=headers) as resp:
             assert resp.status == 200, f"Token request failed: {resp.status}"
