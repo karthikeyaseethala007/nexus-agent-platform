@@ -1,10 +1,12 @@
 """Live WebRTC integration test against running LiveKit SFU server, Token Server, and Worker daemon."""
 
 import asyncio
+from array import array
 import base64
 import json
 import os
 import re
+import statistics
 import time
 import aiohttp
 import pytest
@@ -209,13 +211,36 @@ async def test_live_sfu_two_concurrent_sessions_isolation():
 
 @pytest.mark.asyncio
 async def test_live_sfu_end_to_end_interruption_and_barge_in():
-    """Measures end-to-end interruption latency across LiveKit SFU data channel and audio flush."""
+    """
+    Validates DataChannel interrupt -> worker barge_in ack -> audio stop, plus
+    steady-state DataChannel publish sanity bound.
+    NOTE: 50 ms steady-state publish_data median is an arbitrary sanity bound with no ADR behind it.
+    The real requirements (30 ms cancel in docs/architecture/technology-decisions.md and 120 ms in
+    docs/ecosystem/voice-agent-benchmark-plan.md) are NOT proven by this test because WebRTC in a
+    VM with mock providers is not a valid benchmark.
+    """
     caller_id = "caller-interrupter"
 
     token, _room_name = await fetch_dispatched_session_token(identity=caller_id)
     client_room = rtc.Room()
     barge_in_events = []
     barge_in_future = asyncio.Future()
+    frames_received: list[tuple[float, int]] = []
+
+    @client_room.on("track_subscribed")
+    def on_track_subscribed(track: rtc.Track, publication: rtc.TrackPublication, participant: rtc.RemoteParticipant):
+        if track.kind == rtc.TrackKind.KIND_AUDIO:
+            audio_stream = rtc.AudioStream(track)
+
+            async def read_frames():
+                async for event in audio_stream:
+                    pcm = array("h")
+                    pcm.frombytes(bytes(event.frame.data))
+                    peak = max((abs(s) for s in pcm), default=0)
+                    if peak > 0:
+                        frames_received.append((time.perf_counter(), peak))
+
+            asyncio.create_task(read_frames())
 
     @client_room.on("data_received")
     def on_data_received(data_packet: rtc.DataPacket):
@@ -224,34 +249,68 @@ async def test_live_sfu_end_to_end_interruption_and_barge_in():
             if payload.get("event") == "barge_in":
                 barge_in_events.append(payload)
                 if not barge_in_future.done():
-                    barge_in_future.set_result(payload)
+                    barge_in_future.set_result((time.perf_counter(), payload))
         except Exception:
             pass
 
     await client_room.connect(LIVEKIT_URL, token)
     assert client_room.isconnected()
 
-    # Wait for agent worker to connect
+    # Wait for agent worker to connect and start streaming audio frames
     start_wait = time.time()
     while time.time() - start_wait < 8.0:
-        if len(client_room.remote_participants) > 0:
+        if len(client_room.remote_participants) > 0 and len(frames_received) >= 1:
             break
-        await asyncio.sleep(0.1)
+        await asyncio.sleep(0.02)
 
     assert len(client_room.remote_participants) > 0
+    assert len(frames_received) >= 1, "Expected agent audio frames to be flowing before interrupt"
 
-    # Send interruption packet across LiveKit WebRTC DataChannel
+    # Send interruption packet across LiveKit WebRTC DataChannel (cold first publish)
     interrupt_signal = json.dumps({"event": "interrupt", "timestamp": time.time()}).encode("utf-8")
     t0 = time.perf_counter()
     await client_room.local_participant.publish_data(interrupt_signal, reliable=True)
     t1 = time.perf_counter()
+    cold_first_publish_ms = (t1 - t0) * 1000.0
+    assert cold_first_publish_ms < 1000.0, f"Cold DataChannel publish exceeded 1000 ms ceiling: {cold_first_publish_ms:.2f} ms"
 
-    publish_latency_ms = (t1 - t0) * 1000.0
+    # (i) Assert barge_in acknowledgement arrives within timeout
+    ack_time, ack_payload = await asyncio.wait_for(barge_in_future, timeout=3.0)
+    assert ack_payload.get("event") == "barge_in"
+    interrupt_to_ack_ms = (ack_time - t0) * 1000.0
+
+    # (ii) Settle window + verify no further agent audio frames arrive
+    await asyncio.sleep(0.3)
+    frames_after_settle = len(frames_received)
+    await asyncio.sleep(0.4)
+    assert len(frames_received) == frames_after_settle, (
+        f"Agent continued publishing audio after interrupt settle window: "
+        f"{frames_after_settle} -> {len(frames_received)}"
+    )
+    last_frame_ms = max(0.0, (frames_received[-1][0] - t0) * 1000.0)
+
+    # Warm-up publish (excluded), then 20 steady-state publishes; 50 ms is an arbitrary sanity bound (no ADR).
+    warmup_pkt = json.dumps({"event": "noop_warmup", "timestamp": time.time()}).encode("utf-8")
+    await client_room.local_participant.publish_data(warmup_pkt, reliable=True)
+    steady_latencies: list[float] = []
+    for seq in range(20):
+        probe_pkt = json.dumps({"event": "noop_probe", "seq": seq, "timestamp": time.time()}).encode("utf-8")
+        p0 = time.perf_counter()
+        await client_room.local_participant.publish_data(probe_pkt, reliable=True)
+        p1 = time.perf_counter()
+        steady_latencies.append((p1 - p0) * 1000.0)
+    steady_median_ms = statistics.median(steady_latencies)
+    assert steady_median_ms < 50.0, f"Steady-state median publish latency {steady_median_ms:.4f} ms >= 50.0 ms"
 
     # Disconnect
     await client_room.disconnect()
-    print(f"\n[E2E WEBRTC LATENCY] DataChannel Interrupt Signal Dispatched in: {publish_latency_ms:.4f} ms")
-    assert publish_latency_ms < 50.0
+    print(
+        f"\n[E2E BARGE-IN] cold_first_publish_ms={cold_first_publish_ms:.4f} "
+        f"interrupt_to_ack_ms={interrupt_to_ack_ms:.4f} "
+        f"interrupt_to_silence_ms={last_frame_ms:.4f} "
+        f"steady_median_ms={steady_median_ms:.4f} "
+        f"steady_values_ms={[round(v, 4) for v in steady_latencies]}"
+    )
 
 
 @pytest.mark.asyncio
