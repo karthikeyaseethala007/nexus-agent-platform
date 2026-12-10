@@ -1039,18 +1039,18 @@ class ModelManager:
         )
         reservation = None
         if enforce_budget:
-            from src.voice_engine.openrouter_accounting import (
+            from src.core.openrouter_accounting import (
                 OpenRouterRawUsage,
                 OpenRouterSettlementLedger,
                 SettlementStatus,
                 validate_and_estimate_openrouter_request,
             )
-            from src.voice_engine.qualification_guardrails import (
+            from src.core.qualification_guardrails import (
                 GuardrailErrorCode,
                 QualificationGuardrailError,
                 ReservationOutcome,
-                TransportMode,
             )
+            from src.core.transport import TransportMode
 
             if effective_policy is None or self.guardrail_controller is None:
                 raise QualificationGuardrailError(
@@ -1365,18 +1365,18 @@ class ModelManager:
         )
         reservation = None
         if enforce_budget:
-            from src.voice_engine.openrouter_accounting import (
+            from src.core.openrouter_accounting import (
                 OpenRouterRawUsage,
                 OpenRouterSettlementLedger,
                 SettlementStatus,
                 validate_and_estimate_openrouter_request,
             )
-            from src.voice_engine.qualification_guardrails import (
+            from src.core.qualification_guardrails import (
                 GuardrailErrorCode,
                 QualificationGuardrailError,
                 ReservationOutcome,
-                TransportMode,
             )
+            from src.core.transport import TransportMode
 
             if effective_policy is None or self.guardrail_controller is None:
                 raise QualificationGuardrailError(

@@ -16,6 +16,8 @@ from typing import FrozenSet, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from src.core.transport import TransportMode
+
 
 ALLOWED_PCM_SAMPLE_RATES: FrozenSet[int] = frozenset({8000, 16000, 24000, 48000})
 MAX_INPUT_FRAME_BYTES = 65536
@@ -53,14 +55,6 @@ class LicenseStatus(str, Enum):
     RESTRICTED = "RESTRICTED"
     UNKNOWN = "UNKNOWN"
     REJECTED = "REJECTED"
-
-
-class TransportMode(str, Enum):
-    """Explicit transport provenance for speech engines, metrics, and benchmarks."""
-
-    MOCK = "MOCK"
-    INJECTED = "INJECTED"
-    LIVE = "LIVE"
 
 
 def _validate_pcm_payload(

@@ -404,8 +404,8 @@ def load_and_validate_runtime_config(role: str = "control_plane") -> CanonicalRu
 
 def build_openrouter_budget_dependencies(cfg: CanonicalRuntimeConfig) -> Tuple[Any, Any, Any]:
     """Constructs fail-closed OpenRouterBudgetPolicy, SandboxGuardrailController, and OpenRouterSettlementLedger."""
-    from src.voice_engine.openrouter_accounting import OpenRouterBudgetPolicy, OpenRouterSettlementLedger
-    from src.voice_engine.qualification_guardrails import SandboxGuardrailConfig, SandboxGuardrailController
+    from src.core.openrouter_accounting import OpenRouterBudgetPolicy, OpenRouterSettlementLedger
+    from src.core.qualification_guardrails import SandboxGuardrailConfig, SandboxGuardrailController
 
     policy = OpenRouterBudgetPolicy(
         max_request_cost_usd=cfg.openrouter_max_request_cost_usd,

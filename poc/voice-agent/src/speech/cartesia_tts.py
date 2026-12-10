@@ -14,11 +14,11 @@ from livekit.plugins import cartesia as lk_cartesia
 
 from src.speech.base import BaseTTS, TTSAudioChunk
 from src.speech.deepgram_stt import MissingCredentialsError
-from src.voice_engine.qualification_guardrails import (
+from src.core.qualification_guardrails import (
     CartesiaSessionCreditTracker,
     ReservationOutcome,
-    TransportMode,
 )
+from src.core.transport import TransportMode
 
 
 class CartesiaTTS(BaseTTS):

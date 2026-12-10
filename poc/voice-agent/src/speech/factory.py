@@ -18,11 +18,11 @@ from src.speech.cartesia_tts import CartesiaTTS
 from src.speech.deepgram_stt import DeepgramSTT
 from src.speech.elevenlabs_tts import ElevenLabsTTS
 from src.speech.mock_speech import MockSTT, MockTTS
-from src.voice_engine.qualification_guardrails import (
+from src.core.qualification_guardrails import (
     CartesiaCreditBudgetConfig,
     CartesiaSessionCreditTracker,
-    TransportMode,
 )
+from src.core.transport import TransportMode
 
 
 def assert_guarded_speech_engines(
