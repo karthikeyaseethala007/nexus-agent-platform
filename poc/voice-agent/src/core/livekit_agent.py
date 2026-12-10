@@ -256,10 +256,12 @@ class LiveKitVoiceAgent:
         self,
         url: Optional[str] = None,
         token: Optional[str] = None,
+        *,
+        defer_disclosure: bool = False,
     ) -> None:
         """Starts voice session, initializes WebRTC media pipelines, and joins LiveKit room if token supplied."""
         try:
-            await self.session.start()
+            await self.session.start(defer_disclosure=defer_disclosure)
             await self.initialize_webrtc_media()
             self.is_connected = True
 
@@ -320,6 +322,8 @@ class LiveKitVoiceAgent:
     async def push_audio_frame(self, frame_or_event: Any) -> None:
         """Pushes an incoming LiveKit AudioFrameEvent or rtc.AudioFrame through Silero VAD and STT."""
         if not self.is_connected:
+            return
+        if not getattr(self.session, "disclosure_satisfied", True):
             return
         frame = _unwrap_audio_frame(frame_or_event)
         if frame is None:

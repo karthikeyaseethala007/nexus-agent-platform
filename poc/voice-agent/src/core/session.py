@@ -158,6 +158,9 @@ class VoiceSession:
         self.tts = tts
         self.system_prompt = getattr(agent_config, "system_prompt", system_prompt) if agent_config is not None else system_prompt
         self.disclosure_message = disclosure_message
+        self._disclosure_played: bool = False
+        self._disclosure_in_progress: bool = False
+        self._disclosure_required_before_capture: bool = False
         self.max_duration_seconds = max_duration_seconds
         self.budget_policy = budget_policy
         self.max_output_tokens = max_output_tokens
@@ -241,12 +244,37 @@ class VoiceSession:
             except Exception:
                 pass
 
-    async def start(self) -> None:
+    @property
+    def disclosure_satisfied(self) -> bool:
+        """True when recording disclosure is not deferred or has completed playback."""
+        return not self._disclosure_required_before_capture or self._disclosure_played
+
+    async def play_disclosure(self) -> None:
+        """Plays the legal recording disclosure once per session if configured."""
+        if self._disclosure_played or self._disclosure_in_progress or self._terminated or not self.disclosure_message:
+            return
+        self._disclosure_in_progress = True
+        try:
+            await self.speak(self.disclosure_message)
+            if (
+                not getattr(self, "_last_speak_completed", False)
+                or self._terminated
+                or self.state == ConversationState.INTERRUPTED
+            ):
+                raise RuntimeError("DISCLOSURE_INTERRUPTED_OR_FAILED")
+            self._disclosure_played = True
+        finally:
+            self._disclosure_in_progress = False
+        self.emit_event(VoiceEventType.CONSENT_DISCLOSURE_PLAYED, {"message": self.disclosure_message})
+
+    async def start(self, *, defer_disclosure: bool = False) -> None:
         """Starts the session, verifying agent ownership/status and rolling back on partial failure."""
         if self._terminated:
             raise RuntimeError(f"Terminated VoiceSession '{self.session_id}' cannot be restarted.")
         if self.agent_config is not None and not getattr(self.agent_config, "enabled", True):
             raise PermissionError(f"Agent '{self.agent_id}' is disabled and cannot start a session.")
+        if defer_disclosure and self.disclosure_message:
+            self._disclosure_required_before_capture = True
 
         if self.model_repo is not None:
             from src.core.agent_config import resolve_authorized_agent_config
@@ -300,9 +328,8 @@ class VoiceSession:
 
             self.emit_event(VoiceEventType.SESSION_STARTED, {"start_time": self.start_time})
 
-            if self.disclosure_message:
-                self.emit_event(VoiceEventType.CONSENT_DISCLOSURE_PLAYED, {"message": self.disclosure_message})
-                await self.speak(self.disclosure_message)
+            if not defer_disclosure:
+                await self.play_disclosure()
 
             self._stt_task = asyncio.create_task(self._consume_stt_stream())
         except BaseException:
@@ -359,6 +386,8 @@ class VoiceSession:
     async def handle_user_audio_chunk(self, chunk: bytes) -> None:
         """Receives raw audio chunk from WebRTC track or telephony socket with consent + duration checks."""
         if not self._is_active:
+            return
+        if not self.disclosure_satisfied:
             return
 
         if time.time() - self.start_time > self.max_duration_seconds:
@@ -420,6 +449,8 @@ class VoiceSession:
             async for result in self.stt.stream_results():
                 if not self._is_active:
                     break
+                if not self.disclosure_satisfied:
+                    continue
                 if result.is_final:
                     redacted_text, pii_detected = VoiceSecurityValidator.redact_pii(result.text)
                     if pii_detected:
@@ -453,7 +484,8 @@ class VoiceSession:
         Routes user turn through ModelManager (no hardcoded scripted PoC replies)
         while enforcing recording consent revocation and graceful disconnects.
         """
-        if self._terminated or self._lease_fenced:
+        self._last_speak_completed = False
+        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or self._disclosure_in_progress):
             return
         if (
             self._ownership_reserved
@@ -671,7 +703,8 @@ class VoiceSession:
         idempotency_key: Optional[str] = None,
     ) -> None:
         """Synthesizes text into streaming audio chunks, with interruption and error handling."""
-        if self._terminated or self._lease_fenced:
+        self._last_speak_completed = False
+        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or self._disclosure_in_progress):
             return
         if (
             self._ownership_reserved
@@ -694,22 +727,23 @@ class VoiceSession:
                 await self.terminate(reason="OWNERSHIP_REVOKED")
                 return
         self.state = ConversationState.SPEAKING
-        entry: Dict[str, Any] = {"role": "assistant", "content": text}
-        if reasoning_details is not None:
-            entry["reasoning_details"] = reasoning_details
-        self._append_history(entry)
-        if self.model_repo is not None and hasattr(self.model_repo, "append_voice_turn"):
-            try:
-                self.model_repo.append_voice_turn(
-                    tenant_id=self.tenant_id,
-                    agent_id=self.agent_id,
-                    session_id=self.session_id,
-                    idempotency_key=idempotency_key or f"assistant-{self._turn_counter}-{len(self.history)}",
-                    role="assistant",
-                    content=text,
-                )
-            except Exception:
-                pass
+        if not (self._disclosure_in_progress and self._disclosure_required_before_capture):
+            entry: Dict[str, Any] = {"role": "assistant", "content": text}
+            if reasoning_details is not None:
+                entry["reasoning_details"] = reasoning_details
+            self._append_history(entry)
+            if self.model_repo is not None and hasattr(self.model_repo, "append_voice_turn"):
+                try:
+                    self.model_repo.append_voice_turn(
+                        tenant_id=self.tenant_id,
+                        agent_id=self.agent_id,
+                        session_id=self.session_id,
+                        idempotency_key=idempotency_key or f"assistant-{self._turn_counter}-{len(self.history)}",
+                        role="assistant",
+                        content=text,
+                    )
+                except Exception:
+                    pass
 
         async def _run_tts() -> None:
             async for chunk in self.tts.synthesize_stream(text):
@@ -723,6 +757,8 @@ class VoiceSession:
         self._speak_task = asyncio.create_task(_run_tts())
         try:
             await self._speak_task
+            if self.state != ConversationState.INTERRUPTED and not self._terminated:
+                self._last_speak_completed = True
         except asyncio.CancelledError:
             try:
                 await self.tts.interrupt()
@@ -811,7 +847,8 @@ class VoiceSession:
 
     async def _maybe_checkpoint_stt_usage(self, *, force: bool = False) -> None:
         """Persists a bounded incremental STT usage checkpoint under fencing and ownership checks."""
-        if self._terminated or self._lease_fenced:
+        self._last_speak_completed = False
+        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or self._disclosure_in_progress):
             return
         usage_fn = getattr(self.stt, "usage_snapshot", None)
         if not callable(usage_fn):

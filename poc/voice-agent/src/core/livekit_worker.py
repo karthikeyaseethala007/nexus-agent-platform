@@ -296,12 +296,14 @@ async def nexus_voice_entrypoint(
 
         audio_tasks: set[asyncio.Task[Any]] = set()
         try:
-            # Claim/reserve ownership, start VoiceSession + STT/TTS, and initialize media BEFORE joining room
-            await agent.connect_and_start()
+            # Claim/reserve ownership, start VoiceSession + STT/TTS, and initialize media BEFORE joining room.
+            # Defer recording disclosure until ctx.connect + publish_track + caller join so callers hear it.
+            await agent.connect_and_start(defer_disclosure=True)
             await ctx.connect(auto_subscribe=agents.AutoSubscribe.AUDIO_ONLY)
             agent.room = ctx.room
+            agent_track_pub = None
             if agent.audio_track:
-                await ctx.room.local_participant.publish_track(agent.audio_track)
+                agent_track_pub = await ctx.room.local_participant.publish_track(agent.audio_track)
 
             logger.info("Nexus Voice Agent joined room for tenant='%s' agent='%s' session='%s'.", tenant_id, agent_id, agent.session.session_id)
 
@@ -318,9 +320,40 @@ async def nexus_voice_entrypoint(
                 caller_identity=initial_caller_id,
             )
 
+            wait_disconnect = asyncio.Future()
+            disclosure_started = False
+
+            async def _run_deferred_disclosure() -> None:
+                await execute_deferred_disclosure(
+                    agent,
+                    track_publication=agent_track_pub,
+                    on_failure=lambda exc: (
+                        wait_disconnect.set_exception(
+                            RuntimeError(f"RECORDING_DISCLOSURE_FAILED:{type(exc).__name__}")
+                        )
+                        if not wait_disconnect.done()
+                        else None
+                    ),
+                )
+
+            def _maybe_start_disclosure() -> None:
+                nonlocal disclosure_started
+                if disclosure_started:
+                    return
+                disclosure_started = True
+                t = asyncio.create_task(_run_deferred_disclosure())
+                audio_tasks.add(t)
+                t.add_done_callback(audio_tasks.discard)
+
+            if initial_caller_id is not None:
+                _maybe_start_disclosure()
+
             @ctx.room.on("participant_connected")
             def on_participant_connected(participant: rtc.RemoteParticipant):
                 bind_caller_participant(participant)
+                pid = str(getattr(participant, "identity", "") or "").strip()
+                if pid and not pid.startswith("nexus-agent-"):
+                    _maybe_start_disclosure()
 
             @ctx.room.on("data_received")
             def on_room_data_received(packet: rtc.DataPacket):
@@ -333,8 +366,6 @@ async def nexus_voice_entrypoint(
                     t = asyncio.create_task(consume_participant_audio(agent, audio_stream))
                     audio_tasks.add(t)
                     t.add_done_callback(audio_tasks.discard)
-
-            wait_disconnect = asyncio.Future()
 
             @ctx.room.on("disconnected")
             def on_disconnect():
@@ -430,6 +461,13 @@ def build_interrupt_data_handler(
             if not isinstance(parsed, dict) or parsed.get("event") != "interrupt":
                 return
 
+            session_obj = getattr(agent, "session", None)
+            if session_obj is not None and (
+                bool(getattr(session_obj, "_disclosure_in_progress", False))
+                or not bool(getattr(session_obj, "disclosure_satisfied", True))
+            ):
+                return
+
             now = float(clock())
             while timestamps and (now - timestamps[0]) >= rate_limit_window_sec:
                 timestamps.popleft()
@@ -452,6 +490,35 @@ def build_interrupt_data_handler(
             logger.warning("DataChannel interrupt handler error (%s).", type(exc).__name__)
 
     return on_data_received, bind_caller_participant
+
+
+async def execute_deferred_disclosure(
+    agent: LiveKitVoiceAgent,
+    *,
+    track_publication: Optional[Any] = None,
+    subscription_timeout_sec: float = 10.0,
+    disclosure_timeout_sec: float = 15.0,
+    on_failure: Optional[Callable[[BaseException], Any]] = None,
+) -> None:
+    """
+    Waits for remote caller subscription on `track_publication` (if provided) and plays
+    the deferred recording disclosure within bounded timeouts; on failure or timeout,
+    logs an error, fences/disconnects the agent so an undisclosed recording session
+    cannot continue silently, and notifies `on_failure`.
+    """
+    try:
+        if track_publication is not None and hasattr(track_publication, "wait_for_subscription"):
+            await asyncio.wait_for(track_publication.wait_for_subscription(), timeout=subscription_timeout_sec)
+        await asyncio.wait_for(agent.session.play_disclosure(), timeout=disclosure_timeout_sec)
+    except BaseException as exc:
+        logger.error("Deferred recording disclosure failed (%s); terminating session.", type(exc).__name__)
+        try:
+            await agent.disconnect(reason="DISCLOSURE_FAILED")
+        finally:
+            if on_failure is not None:
+                on_failure(exc)
+        if isinstance(exc, asyncio.CancelledError):
+            raise
 
 
 async def consume_participant_audio(agent: LiveKitVoiceAgent, stream: rtc.AudioStream) -> None:
