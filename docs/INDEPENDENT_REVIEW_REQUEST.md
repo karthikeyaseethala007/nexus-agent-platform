@@ -113,3 +113,22 @@
   - Zero secrets, passwords, or private URLs in documentation (`gitleaks --redact` clean).
 - **Exercising Checks:**
   - `gitleaks detect --no-git --source=<doc> --redact` on each changed file.
+
+---
+
+## 2. Phase D.1 Commits (Group F — Unreviewed)
+
+- **Commits:** `fbc49f8`, `cfa864a`, `3ca3185` (`81c9f7e..HEAD`)
+- **Command:**
+  ```bash
+  git diff 81c9f7e..HEAD -- poc/voice-agent/src/ poc/voice-agent/tests/ tests/
+  ```
+- **Files:**
+  - **Commit `fbc49f8` (Deferred Disclosure & Pre-Disclosure Inbound Audio Gating):** `poc/voice-agent/src/core/{session,livekit_agent,livekit_worker}.py`, `poc/voice-agent/tests/test_worker_interrupt_handler.py` (`19 passed`).
+  - **Commit `cfa864a` (Phase 1 Voice Runtime Consolidation):** `poc/voice-agent/src/core/{transport,qualification_guardrails,openrouter_accounting,config_schema,model_manager}.py`, `poc/voice-agent/src/speech/{factory,cartesia_tts}.py`, `poc/voice-agent/src/voice_engine/{__init__,contracts,openrouter_accounting,qualification_guardrails}.py`, `poc/voice-agent/tests/test_voice_engine_import_boundary.py` (`4 passed`).
+  - **Commit `3ca3185` (`isolated_telephony_pg` Fixture Guard):** `tests/test_p04_telephony_webhooks_and_sessions.py` (`7 passed, 2 skipped`).
+- **Security Properties to Check:**
+  - Pre-disclosure inbound audio frames are dropped (never buffered/replayed to VAD/STT/LLM/recording); DataChannel interrupts are ignored while disclosure is pending/in-progress; truncated/interrupted/cancelled disclosure fails closed and tears down the session; recording consent remains independent of disclosure completion.
+  - Relocated `qualification_guardrails.py`, `openrouter_accounting.py`, and `TransportMode` preserve lazy import boundaries (`0` `src.voice_engine` imports in production code) and `DeprecationWarning` isolation via PEP 562 `__getattr__`.
+  - `isolated_telephony_pg` enforces `NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1`, `NEXUS_DB_TEST_URL`, `NEXUS_DB_TEST_MAINT_URL`, `assert_isolated_test_db_url`, and `assert_scratch_db_marker_on_connection` without falling back to `NEXUS_DB_RUNTIME_URL`/`NEXUS_DB_MIGRATION_URL`.
+- **Known Limitations:** Live audible SFU playback (`NEXUS_ACCEPTANCE_REAL_AUDIO=1`), `CarrierMediaSessionRunner` (`src/telephony/media_runtime.py` uses `disclosure_message=""` with no deferred disclosure gate), root `tests/test_p04_*` synthetic fixture strings, and Python 3.12 runtime `pytest` remain `NOT_RUN` / unverified.
