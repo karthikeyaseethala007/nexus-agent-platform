@@ -53,13 +53,37 @@ def _twilio_sig(url: str, params: Dict[str, Any], auth_token: str) -> str:
 @pytest.fixture()
 def isolated_telephony_pg(monkeypatch):
     import os
+    from src.core.db_config import (
+        RuntimeDatabaseIdentityError,
+        assert_isolated_test_db_url,
+        assert_scratch_db_marker_on_connection,
+        psycopg,
+    )
     from src.core.schema_migrations import apply_schema_migrations
 
-    mig_url = os.environ.get("NEXUS_DB_MIGRATION_URL")
-    run_url = os.environ.get("NEXUS_DB_RUNTIME_URL")
-    if not mig_url or not run_url:
-        pytest.skip("NEXUS_DB_MIGRATION_URL and NEXUS_DB_RUNTIME_URL not configured")
-    apply_schema_migrations(mig_url)
+    if psycopg is None:
+        pytest.skip("psycopg not installed")
+    if os.environ.get("NEXUS_ALLOW_DESTRUCTIVE_TEST_DB") != "1":
+        pytest.skip("NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1 required for isolated scratch PostgreSQL tests")
+
+    raw_test_url = (os.environ.get("NEXUS_DB_TEST_URL") or "").strip()
+    raw_maint_url = (os.environ.get("NEXUS_DB_TEST_MAINT_URL") or "").strip()
+    if not raw_test_url or not raw_maint_url:
+        pytest.skip("NEXUS_DB_TEST_URL and NEXUS_DB_TEST_MAINT_URL not configured (no default URL fallback)")
+
+    try:
+        run_url = assert_isolated_test_db_url(raw_test_url, label="NEXUS_DB_TEST_URL")
+        assert_isolated_test_db_url(raw_maint_url, label="NEXUS_DB_TEST_MAINT_URL")
+        with psycopg.connect(run_url, autocommit=True) as conn:
+            assert_scratch_db_marker_on_connection(conn)
+        raw_admin_url = (os.environ.get("NEXUS_DB_TEST_ADMIN_URL") or "").strip()
+        if raw_admin_url:
+            admin_url = assert_isolated_test_db_url(raw_admin_url, label="NEXUS_DB_TEST_ADMIN_URL")
+            with psycopg.connect(admin_url, autocommit=True) as aconn:
+                assert_scratch_db_marker_on_connection(aconn)
+            apply_schema_migrations(admin_url)
+    except RuntimeDatabaseIdentityError as exc:
+        pytest.skip(f"Isolated scratch PostgreSQL guard rejected target: {exc}")
     kms = LocalDevKMSProvider(root_keys_by_version={"dev-kms-v1": b"k" * 32})
     wrapped_kek = kms.wrap_kek(b"M" * 32, kms.default_key_id)
     repo = PostgresTelephonyRepository(
@@ -572,3 +596,33 @@ async def test_voice_session_model_manager_routing_and_consent_revocation(isolat
     assert row_after is not None
     assert row_after["recording_consent_state"] == "REVOKED"
     assert row_after["recording_suppressed"] is True
+
+
+def test_isolated_telephony_pg_skips_without_connection_when_unset(monkeypatch):
+    import src.core.db_config as db_config
+    import src.core.schema_migrations as sm
+
+    monkeypatch.delenv("NEXUS_ALLOW_DESTRUCTIVE_TEST_DB", raising=False)
+    monkeypatch.delenv("NEXUS_DB_TEST_URL", raising=False)
+    monkeypatch.delenv("NEXUS_DB_TEST_MAINT_URL", raising=False)
+    # Even if runtime/migration defaults are present, fixture must never fall back to them.
+    monkeypatch.setenv("NEXUS_DB_RUNTIME_URL", "host=127.0.0.1 port=5433 user=nexus_app dbname=nexus_telephony")
+    monkeypatch.setenv("NEXUS_DB_MIGRATION_URL", "host=127.0.0.1 port=5433 user=nexus_admin dbname=nexus_telephony")
+
+    called = {"connect": False, "migrate": False}
+
+    def _forbid_connect(*args, **kwargs):
+        called["connect"] = True
+        raise AssertionError("psycopg.connect must not be called when scratch test env vars are unset")
+
+    def _forbid_migrate(*args, **kwargs):
+        called["migrate"] = True
+        raise AssertionError("apply_schema_migrations must not be called when scratch test env vars are unset")
+
+    monkeypatch.setattr(db_config.psycopg, "connect", _forbid_connect)
+    monkeypatch.setattr(sm, "apply_schema_migrations", _forbid_migrate)
+
+    gen = isolated_telephony_pg.__wrapped__(monkeypatch)
+    with pytest.raises(pytest.skip.Exception):
+        next(gen)
+    assert called == {"connect": False, "migrate": False}
