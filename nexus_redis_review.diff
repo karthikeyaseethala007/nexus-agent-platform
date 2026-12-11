@@ -1,0 +1,438 @@
+diff --git a/.gitignore b/.gitignore
+index 9fd6577..cb41951 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -163,3 +163,6 @@ poc/voice-agent/phase-*-results/
+ # Local IDE agent skill symlinks (machine-specific paths)
+ .agents/
+ 
++# Local review diff export
++nexus_review.diff
++
+diff --git a/poc/voice-agent/src/core/external_acceptance.py b/poc/voice-agent/src/core/external_acceptance.py
+index e9b5575..309dae7 100644
+--- a/poc/voice-agent/src/core/external_acceptance.py
++++ b/poc/voice-agent/src/core/external_acceptance.py
+@@ -33,6 +33,11 @@ from src.core.config_recovery import (
+     redact_secret_text,
+ )
+ from src.core.db_config import RuntimeDatabaseIdentityError, assert_isolated_test_db_url
++from src.core.redis_guard import (
++    IsolatedRedisIdentityError,
++    assert_isolated_test_redis_url,
++    assert_scratch_redis_marker_on_client,
++)
+ 
+ 
+ class AcceptanceStatus(str, Enum):
+@@ -162,7 +167,22 @@ def check_postgres_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
+ 
+ 
+ def check_redis_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
+-    has_url = _has_real_env(env, "NEXUS_REDIS_URL")
++    opt_in_ok = env.get("NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS") == "1"
++    test_url = (env.get("NEXUS_REDIS_TEST_URL") or "").strip()
++    url_ok = False
++    url_detail = "Missing NEXUS_REDIS_TEST_URL (fallback to NEXUS_REDIS_URL is prohibited)"
++    if _has_real_env(env, "NEXUS_REDIS_TEST_URL"):
++        try:
++            assert_isolated_test_redis_url(
++                test_url,
++                label="NEXUS_REDIS_TEST_URL",
++                env=env,
++                require_destructive_opt_in=False,
++            )
++            url_ok = True
++            url_detail = "NEXUS_REDIS_TEST_URL validated for isolated scratch Redis (redacted)"
++        except IsolatedRedisIdentityError as exc:
++            url_detail = redact_secret_text(str(exc), env.values())
+     return [
+         PrerequisiteCheck(
+             name="redis_installed",
+@@ -170,9 +190,16 @@ def check_redis_prereqs(env: Mapping[str, str]) -> List[PrerequisiteCheck]:
+             detail="redis package available" if _pkg_installed("redis") else "redis package missing",
+         ),
+         PrerequisiteCheck(
+-            name="redis_url",
+-            satisfied=has_url,
+-            detail="NEXUS_REDIS_URL configured (redacted)" if has_url else "Missing NEXUS_REDIS_URL",
++            name="destructive_redis_opt_in",
++            satisfied=opt_in_ok,
++            detail="NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS=1 verified"
++            if opt_in_ok
++            else "Set NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS=1 to authorize destructive scratch Redis tests",
++        ),
++        PrerequisiteCheck(
++            name="isolated_test_redis_url",
++            satisfied=url_ok,
++            detail=url_detail,
+         ),
+     ]
+ 
+@@ -336,12 +363,34 @@ def _run_pytest_files(files: Sequence[str], *, cwd: Path, env: Mapping[str, str]
+ 
+ 
+ def _exec_redis_check(env: Mapping[str, str]) -> Tuple[bool, str]:
++    import time
+     from src.core.auth import RedisJTIRevocationStore
+ 
+-    store = RedisJTIRevocationStore(redis_url=env["NEXUS_REDIS_URL"])
+-    # Non-mutating read check against a nonexistent JTI verifies live Redis connectivity & fail-closed behavior
+-    revoked = store.is_revoked("stage3k-nonexistent-jti-probe")
+-    return (revoked is False), f"Redis JTI store connectivity verified (probe_revoked={revoked})."
++    test_url = assert_isolated_test_redis_url(
++        env.get("NEXUS_REDIS_TEST_URL", ""),
++        label="NEXUS_REDIS_TEST_URL",
++        env=env,
++        require_destructive_opt_in=True,
++    )
++    store = RedisJTIRevocationStore(redis_url=test_url)
++    # Verify scratch marker on target Redis BEFORE any write or FLUSH
++    assert_scratch_redis_marker_on_client(store._client)
++    if not store.health_check():
++        return False, "Redis PING health check failed."
++
++    probe_jti = "stage3k-nonexistent-jti-probe"
++    revoked_before = store.is_revoked(probe_jti)
++    if revoked_before is not False:
++        return False, f"Unexpected pre-write state for probe JTI (revoked={revoked_before})."
++
++    write_jti = f"stage3k-scratch-write-{int(time.time() * 1000)}"
++    store.revoke_jti(write_jti, expires_at=time.time() + 60.0)
++    revoked_after = store.is_revoked(write_jti)
++    store._client.delete(store._key(write_jti))
++    return (
++        revoked_before is False and revoked_after is True,
++        f"Scratch Redis connectivity, marker, PING, and JTI write/read verified (probe_revoked={revoked_before}, write_revoked={revoked_after}).",
++    )
+ 
+ 
+ def _exec_oci_kms_check(env: Mapping[str, str]) -> Tuple[bool, str]:
+diff --git a/poc/voice-agent/src/core/redis_guard.py b/poc/voice-agent/src/core/redis_guard.py
+new file mode 100644
+index 0000000..52fc1f3
+--- /dev/null
++++ b/poc/voice-agent/src/core/redis_guard.py
+@@ -0,0 +1,154 @@
++"""
++Isolated Scratch Redis Guard for Destructive / Acceptance Testing.
++
++Mirrors the PostgreSQL scratch-DB isolation contract in `src.core.db_config`:
++- Requires explicit `NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS=1` opt-in.
++- Enforces loopback-only host (`127.0.0.1`, `::1`, `localhost`) and dedicated scratch port `16379`.
++- Blocks collisions with `NEXUS_REDIS_URL` and other runtime/production Redis env vars.
++- Requires explicit `nexus:scratch_marker` key verification on the live client before any write or FLUSH.
++- Never includes passwords or raw URLs in error messages.
++"""
++
++from __future__ import annotations
++
++import ipaddress
++import os
++import re
++from typing import Any, Mapping, Optional, Tuple
++from urllib.parse import unquote, urlparse
++
++from src.core.config_recovery import _looks_like_placeholder
++
++ISOLATED_TEST_REDIS_PORT = 16379
++DESTRUCTIVE_TEST_REDIS_OPT_IN_ENV = "NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS"
++SCRATCH_REDIS_MARKER_KEY = "nexus:scratch_marker"
++SCRATCH_REDIS_MARKER_VALUE = "NEXUS_EPHEMERAL_SCRATCH_REDIS"
++_PROTECTED_REDIS_ENV_VARS = (
++    "NEXUS_REDIS_URL",
++    "REDIS_URL",
++    "NEXUS_PROD_REDIS_URL",
++    "NEXUS_STAGING_REDIS_URL",
++)
++
++
++class IsolatedRedisIdentityError(ValueError):
++    """Raised when a Redis URL or target fails scratch-isolation validation."""
++
++
++def _is_loopback_host(host: str) -> bool:
++    h = (host or "").strip().lower()
++    if not h:
++        return False
++    if h == "localhost":
++        return True
++    try:
++        ip = ipaddress.ip_address(h)
++        if ip.version == 6 and ip.ipv4_mapped is not None:
++            ip = ip.ipv4_mapped
++        return bool(ip.is_loopback)
++    except ValueError:
++        return False
++
++
++def _normalize_host_for_compare(host: str) -> str:
++    return "127.0.0.1" if _is_loopback_host(host) else (host or "").strip().lower()
++
++
++def parse_redis_target(redis_url: str, *, label: str = "REDIS_URL") -> Tuple[str, int, int]:
++    """Parses a Redis URL into (normalized_host, port, db_index) without leaking credentials."""
++    cleaned = (redis_url or "").strip()
++    if not cleaned:
++        raise IsolatedRedisIdentityError(f"Missing {label}.")
++    if _looks_like_placeholder(cleaned):
++        raise IsolatedRedisIdentityError(f"{label} contains an unreplaced placeholder value.")
++    if any(ch in cleaned for ch in ("\r", "\n", "\x00")):
++        raise IsolatedRedisIdentityError(f"{label} contains invalid control characters.")
++    if not re.match(r"^rediss?://", cleaned, flags=re.IGNORECASE):
++        raise IsolatedRedisIdentityError(f"{label} must use redis:// or rediss:// scheme.")
++
++    parsed = urlparse(cleaned)
++    raw_host = unquote((parsed.hostname or "").strip()).lower()
++    if not raw_host:
++        raise IsolatedRedisIdentityError(f"{label} is missing a hostname.")
++    if "," in (parsed.netloc or ""):
++        raise IsolatedRedisIdentityError(f"{label} must target a single host.")
++    try:
++        port = parsed.port if parsed.port is not None else 6379
++    except ValueError as exc:
++        raise IsolatedRedisIdentityError(f"{label} contains an invalid port.") from exc
++
++    path = (parsed.path or "").lstrip("/")
++    if not path:
++        db_idx = 0
++    elif path.isdigit():
++        db_idx = int(path)
++    else:
++        raise IsolatedRedisIdentityError(f"{label} contains an invalid Redis database index.")
++
++    return _normalize_host_for_compare(raw_host), port, db_idx
++
++
++def assert_isolated_test_redis_url(
++    redis_url: str,
++    *,
++    label: str = "NEXUS_REDIS_TEST_URL",
++    env: Optional[Mapping[str, str]] = None,
++    require_destructive_opt_in: bool = True,
++) -> str:
++    """
++    Validates that `redis_url` targets an isolated loopback scratch Redis on port 16379,
++    requires `NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS=1`, and does not collide with `NEXUS_REDIS_URL`
++    or other protected Redis URLs. Never includes credentials in errors.
++    """
++    source_env = env if env is not None else os.environ
++    if require_destructive_opt_in and source_env.get(DESTRUCTIVE_TEST_REDIS_OPT_IN_ENV) != "1":
++        raise IsolatedRedisIdentityError(
++            f"SAFETY ABORT: {DESTRUCTIVE_TEST_REDIS_OPT_IN_ENV}=1 is required to authorize destructive Redis tests."
++        )
++
++    cleaned = (redis_url or "").strip()
++    host, port, db_idx = parse_redis_target(cleaned, label=label)
++    raw_host = unquote((urlparse(cleaned).hostname or "").strip()).lower()
++
++    if not _is_loopback_host(raw_host) or port != ISOLATED_TEST_REDIS_PORT:
++        raise IsolatedRedisIdentityError(
++            f"SAFETY ABORT: {label} must target local loopback port {ISOLATED_TEST_REDIS_PORT} "
++            f"(got host='{raw_host or 'unset'}', port={port})."
++        )
++
++    for protected_var in _PROTECTED_REDIS_ENV_VARS:
++        protected_raw = (source_env.get(protected_var) or "").strip()
++        if not protected_raw:
++            continue
++        p_host, p_port, p_db = parse_redis_target(protected_raw, label=protected_var)
++        if (host, port, db_idx) == (p_host, p_port, p_db):
++            raise IsolatedRedisIdentityError(
++                f"SAFETY ABORT: {label} targets the same Redis instance as {protected_var} "
++                f"(host='{host}', port={port}, db={db_idx})."
++            )
++
++    return cleaned
++
++
++def assert_scratch_redis_marker_on_client(client: Any) -> None:
++    """
++    Verifies on an existing Redis client that the target instance carries the explicit
++    ephemeral scratch marker key (`nexus:scratch_marker`). Fails closed if absent or mismatched.
++    """
++    try:
++        raw_val = client.get(SCRATCH_REDIS_MARKER_KEY)
++    except Exception as exc:
++        raise IsolatedRedisIdentityError(
++            f"SAFETY ABORT: Failed to verify '{SCRATCH_REDIS_MARKER_KEY}' on target Redis "
++            f"({type(exc).__name__}); refusing destructive test operations."
++        ) from exc
++
++    if isinstance(raw_val, (bytes, bytearray)):
++        val = raw_val.decode("utf-8", errors="replace")
++    else:
++        val = raw_val
++    if val != SCRATCH_REDIS_MARKER_VALUE:
++        raise IsolatedRedisIdentityError(
++            f"SAFETY ABORT: Target Redis lacks verified '{SCRATCH_REDIS_MARKER_KEY}' marker; "
++            "refusing destructive test operations."
++        )
+diff --git a/poc/voice-agent/tests/test_redis_isolation_guard.py b/poc/voice-agent/tests/test_redis_isolation_guard.py
+new file mode 100644
+index 0000000..c80b740
+--- /dev/null
++++ b/poc/voice-agent/tests/test_redis_isolation_guard.py
+@@ -0,0 +1,120 @@
++"""
++Offline unit tests for Scratch Redis Isolation Guard and Stage 3K Redis executor.
++Exercises negative checks (non-loopback, wrong port, missing opt-in, collision with
++NEXUS_REDIS_URL, missing/mismatched scratch marker) and positive round-trip with
++a fake in-memory Redis client.
++"""
++
++from __future__ import annotations
++
++import json
++import pytest
++
++from src.core.external_acceptance import AcceptanceStatus, run_acceptance_harness
++from src.core.redis_guard import (
++    ISOLATED_TEST_REDIS_PORT,
++    SCRATCH_REDIS_MARKER_KEY,
++    SCRATCH_REDIS_MARKER_VALUE,
++    IsolatedRedisIdentityError,
++    assert_isolated_test_redis_url,
++    assert_scratch_redis_marker_on_client,
++)
++
++
++class _FakeRedisClient:
++    def __init__(self, initial: dict | None = None):
++        self.data = dict(initial or {})
++        self.deleted = []
++
++    def ping(self):
++        return True
++
++    def get(self, key: str):
++        return self.data.get(key)
++
++    def exists(self, key: str) -> int:
++        return 1 if key in self.data else 0
++
++    def setex(self, key: str, ttl: int, value: str):
++        self.data[key] = value
++        return True
++
++    def delete(self, key: str):
++        self.deleted.append(key)
++        self.data.pop(key, None)
++        return 1
++
++
++def test_redis_guard_blocks_missing_opt_in_non_loopback_wrong_port_and_collisions():
++    valid_url = f"redis://:ScratchPass99@127.0.0.1:{ISOLATED_TEST_REDIS_PORT}/0"
++
++    # 1. Missing destructive opt-in
++    with pytest.raises(IsolatedRedisIdentityError, match="NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS=1"):
++        assert_isolated_test_redis_url(valid_url, env={})
++
++    # 2. Non-loopback host (never leaks password)
++    with pytest.raises(IsolatedRedisIdentityError) as exc_host:
++        assert_isolated_test_redis_url(
++            f"rediss://:SecretRedis99@redis.prod.internal:{ISOLATED_TEST_REDIS_PORT}/0",
++            env={"NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1"},
++        )
++    assert "SecretRedis99" not in str(exc_host.value)
++
++    # 3. Wrong port (e.g. default 6379)
++    with pytest.raises(IsolatedRedisIdentityError, match=str(ISOLATED_TEST_REDIS_PORT)):
++        assert_isolated_test_redis_url(
++            "redis://:SecretRedis99@127.0.0.1:6379/0",
++            env={"NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1"},
++        )
++
++    # 4. Collision with NEXUS_REDIS_URL (localhost vs 127.0.0.1 on same port/db)
++    with pytest.raises(IsolatedRedisIdentityError, match="NEXUS_REDIS_URL"):
++        assert_isolated_test_redis_url(
++            f"redis://:ScratchPass99@localhost:{ISOLATED_TEST_REDIS_PORT}/0",
++            env={
++                "NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1",
++                "NEXUS_REDIS_URL": f"rediss://:ProdPass99@127.0.0.1:{ISOLATED_TEST_REDIS_PORT}/0",
++            },
++        )
++
++
++def test_redis_scratch_marker_verification_fails_closed():
++    with pytest.raises(IsolatedRedisIdentityError, match="nexus:scratch_marker"):
++        assert_scratch_redis_marker_on_client(_FakeRedisClient({}))
++
++    with pytest.raises(IsolatedRedisIdentityError, match="nexus:scratch_marker"):
++        assert_scratch_redis_marker_on_client(_FakeRedisClient({SCRATCH_REDIS_MARKER_KEY: "WRONG_VALUE"}))
++
++    assert_scratch_redis_marker_on_client(_FakeRedisClient({SCRATCH_REDIS_MARKER_KEY: SCRATCH_REDIS_MARKER_VALUE}))
++
++
++def test_redis_acceptance_blocks_fallback_and_passes_with_fake_scratch_client(monkeypatch):
++    # Fallback to NEXUS_REDIS_URL must be blocked and secret redacted
++    blocked = run_acceptance_harness(
++        groups=["redis"],
++        env={
++            "NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1",
++            "NEXUS_REDIS_URL": "rediss://:ProdSecret99@prod-redis:6379/0",
++        },
++    )
++    assert blocked["exit_code"] == 2
++    redis_group = next(g for g in blocked["groups"] if g["group"] == "redis")
++    assert redis_group["status"] == AcceptanceStatus.BLOCKED.value
++    assert "ProdSecret99" not in json.dumps(blocked)
++
++    # Positive offline run with fake Redis client carrying scratch marker
++    fake_client = _FakeRedisClient({SCRATCH_REDIS_MARKER_KEY: SCRATCH_REDIS_MARKER_VALUE})
++    monkeypatch.setattr("redis.Redis.from_url", lambda *a, **kw: fake_client)
++
++    passed = run_acceptance_harness(
++        groups=["redis"],
++        env={
++            "NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1",
++            "NEXUS_REDIS_TEST_URL": f"redis://:ScratchSecret99@127.0.0.1:{ISOLATED_TEST_REDIS_PORT}/0",
++        },
++    )
++    assert passed["exit_code"] == 0
++    assert passed["counts"]["PASS"] == 1
++    serialized = json.dumps(passed)
++    assert "ScratchSecret99" not in serialized
++    assert len(fake_client.deleted) == 1
+diff --git a/poc/voice-agent/tests/test_stage3k_external_acceptance.py b/poc/voice-agent/tests/test_stage3k_external_acceptance.py
+index 4b61c96..07319ae 100644
+--- a/poc/voice-agent/tests/test_stage3k_external_acceptance.py
++++ b/poc/voice-agent/tests/test_stage3k_external_acceptance.py
+@@ -36,7 +36,10 @@ def test_individual_group_selection_marks_others_not_run():
+ 
+ def test_exit_codes_distinguish_pass_fail_and_blocked():
+     # PASS -> 0
+-    env_redis = {"NEXUS_REDIS_URL": "rediss://:secretPass123@redis.internal:6379/0"}
++    env_redis = {
++        "NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1",
++        "NEXUS_REDIS_TEST_URL": "rediss://:secretPass123@127.0.0.1:16379/0",
++    }
+     pass_report = run_acceptance_harness(
+         groups=["redis"],
+         env=env_redis,
+@@ -79,7 +82,12 @@ def test_secret_redaction_in_harness_output_and_exceptions(capsys):
+ 
+     report = run_acceptance_harness(
+         groups=["redis"],
+-        env={"NEXUS_REDIS_URL": secret_redis, "OPENROUTER_API_KEY": secret_sk},
++        env={
++            "NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1",
++            "NEXUS_REDIS_TEST_URL": "rediss://:TestRedisPass@127.0.0.1:16379/0",
++            "NEXUS_REDIS_URL": secret_redis,
++            "OPENROUTER_API_KEY": secret_sk,
++        },
+         executors={"redis": _leaky_executor},
+     )
+     serialized = json.dumps(report)
+@@ -133,7 +141,10 @@ def test_prerequisites_only_never_executes_live_runners():
+ 
+     report = run_acceptance_harness(
+         groups=["redis"],
+-        env={"NEXUS_REDIS_URL": "rediss://:pass@redis:6379/0"},
++        env={
++            "NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS": "1",
++            "NEXUS_REDIS_TEST_URL": "rediss://:pass@127.0.0.1:16379/0",
++        },
+         prerequisites_only=True,
+         executors={"redis": _should_not_run},
+     )
