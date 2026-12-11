@@ -1,0 +1,2743 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "nexus-agent-platform-installed-env-sbom",
+  "documentNamespace": "https://nexus-agent-platform.local/spdx/32d88529-3029-4195-a20d-d4b1035a4525",
+  "creationInfo": {
+    "created": "2026-11-28T15:26:32Z",
+    "creators": [
+      "Tool: importlib.metadata-sbom-generator-1.0"
+    ]
+  },
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-Project-Root",
+      "name": "nexus-agent-platform",
+      "versionInfo": "0.3.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "SPDXID": "SPDXRef-Project-VoicePoC",
+      "name": "nexus-voice-agent",
+      "versionInfo": "0.2.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-aiofiles",
+      "name": "aiofiles",
+      "versionInfo": "25.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/aiofiles@25.1.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-aiohappyeyeballs",
+      "name": "aiohappyeyeballs",
+      "versionInfo": "2.7.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "PSF-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/aiohappyeyeballs@2.7.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-aiohttp",
+      "name": "aiohttp",
+      "versionInfo": "3.14.5",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0 AND MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/aiohttp@3.14.5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-aiosignal",
+      "name": "aiosignal",
+      "versionInfo": "1.4.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache 2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/aiosignal@1.4.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-annotated-doc",
+      "name": "annotated-doc",
+      "versionInfo": "0.0.7",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/annotated-doc@0.0.7"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-annotated-types",
+      "name": "annotated-types",
+      "versionInfo": "0.8.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/annotated-types@0.8.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-anyio",
+      "name": "anyio",
+      "versionInfo": "4.16.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/anyio@4.16.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-asn1crypto",
+      "name": "asn1crypto",
+      "versionInfo": "1.5.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/asn1crypto@1.5.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-asyncpg",
+      "name": "asyncpg",
+      "versionInfo": "0.32.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/asyncpg@0.32.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-attrs",
+      "name": "attrs",
+      "versionInfo": "26.1.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/attrs@26.1.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-av",
+      "name": "av",
+      "versionInfo": "19.0.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/av@19.0.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-certifi",
+      "name": "certifi",
+      "versionInfo": "2026.11.20",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MPL-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/certifi@2026.11.20"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-cffi",
+      "name": "cffi",
+      "versionInfo": "2.1.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT-0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/cffi@2.1.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-charset-normalizer",
+      "name": "charset-normalizer",
+      "versionInfo": "3.5.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/charset-normalizer@3.5.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-circuitbreaker",
+      "name": "circuitbreaker",
+      "versionInfo": "2.1.3",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/circuitbreaker@2.1.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-click",
+      "name": "click",
+      "versionInfo": "8.5.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/click@8.5.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-colorama",
+      "name": "colorama",
+      "versionInfo": "0.4.6",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/colorama@0.4.6"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-crc32c",
+      "name": "crc32c",
+      "versionInfo": "2.8",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "LGPL-2.1-or-later",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/crc32c@2.8"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-cryptography",
+      "name": "cryptography",
+      "versionInfo": "50.0.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0 OR BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/cryptography@50.0.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-docstring-parser",
+      "name": "docstring_parser",
+      "versionInfo": "0.18.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/docstring-parser@0.18.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-eval-type-backport",
+      "name": "eval_type_backport",
+      "versionInfo": "0.4.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/eval-type-backport@0.4.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-fastapi",
+      "name": "fastapi",
+      "versionInfo": "0.165.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/fastapi@0.165.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-flatbuffers",
+      "name": "flatbuffers",
+      "versionInfo": "25.12.19",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache 2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/flatbuffers@25.12.19"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-frozenlist",
+      "name": "frozenlist",
+      "versionInfo": "1.8.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/frozenlist@1.8.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-googleapis-common-protos",
+      "name": "googleapis-common-protos",
+      "versionInfo": "1.76.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/googleapis-common-protos@1.76.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-grpcio",
+      "name": "grpcio",
+      "versionInfo": "1.85.3",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/grpcio@1.85.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-h11",
+      "name": "h11",
+      "versionInfo": "0.16.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/h11@0.16.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-httpcore",
+      "name": "httpcore",
+      "versionInfo": "1.0.9",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/httpcore@1.0.9"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-httpcore2",
+      "name": "httpcore2",
+      "versionInfo": "2.16.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/httpcore2@2.16.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-httpx",
+      "name": "httpx",
+      "versionInfo": "0.28.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/httpx@0.28.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-httpx2",
+      "name": "httpx2",
+      "versionInfo": "2.16.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/httpx2@2.16.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-idna",
+      "name": "idna",
+      "versionInfo": "3.20",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/idna@3.20"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-iniconfig",
+      "name": "iniconfig",
+      "versionInfo": "2.3.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/iniconfig@2.3.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-jiter",
+      "name": "jiter",
+      "versionInfo": "0.19.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/jiter@0.19.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-json-repair",
+      "name": "json_repair",
+      "versionInfo": "0.63.5",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/json-repair@0.63.5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-livekit",
+      "name": "livekit",
+      "versionInfo": "1.2.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/livekit@1.2.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-livekit-agents",
+      "name": "livekit-agents",
+      "versionInfo": "1.8.13",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/livekit-agents@1.8.13"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-livekit-api",
+      "name": "livekit-api",
+      "versionInfo": "1.2.3",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/livekit-api@1.2.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-livekit-blingfire",
+      "name": "livekit-blingfire",
+      "versionInfo": "1.2.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/livekit-blingfire@1.2.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-livekit-local-inference",
+      "name": "livekit-local-inference",
+      "versionInfo": "0.3.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0 AND LicenseRef-LiveKit-Model",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/livekit-local-inference@0.3.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-livekit-plugins-cartesia",
+      "name": "livekit-plugins-cartesia",
+      "versionInfo": "1.8.13",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/livekit-plugins-cartesia@1.8.13"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-livekit-plugins-deepgram",
+      "name": "livekit-plugins-deepgram",
+      "versionInfo": "1.8.13",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/livekit-plugins-deepgram@1.8.13"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-livekit-plugins-elevenlabs",
+      "name": "livekit-plugins-elevenlabs",
+      "versionInfo": "1.8.13",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/livekit-plugins-elevenlabs@1.8.13"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-livekit-plugins-silero",
+      "name": "livekit-plugins-silero",
+      "versionInfo": "1.8.13",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/livekit-plugins-silero@1.8.13"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-livekit-protocol",
+      "name": "livekit-protocol",
+      "versionInfo": "1.1.32",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/livekit-protocol@1.1.32"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-markdown-it-py",
+      "name": "markdown-it-py",
+      "versionInfo": "4.3.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/markdown-it-py@4.3.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-mdurl",
+      "name": "mdurl",
+      "versionInfo": "0.1.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/mdurl@0.1.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-multidict",
+      "name": "multidict",
+      "versionInfo": "7.2.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/multidict@7.2.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-nest-asyncio",
+      "name": "nest-asyncio",
+      "versionInfo": "1.6.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/nest-asyncio@1.6.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-numpy",
+      "name": "numpy",
+      "versionInfo": "2.5.5",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/numpy@2.5.5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-oci",
+      "name": "oci",
+      "versionInfo": "2.193.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "The Universal Permissive License (UPL), Version 1.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/oci@2.193.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-onnxruntime",
+      "name": "onnxruntime",
+      "versionInfo": "1.32.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT License",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/onnxruntime@1.32.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-openai",
+      "name": "openai",
+      "versionInfo": "3.57.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/openai@3.57.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-opentelemetry-api",
+      "name": "opentelemetry-api",
+      "versionInfo": "1.45.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/opentelemetry-api@1.45.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-opentelemetry-exporter-http-transport",
+      "name": "opentelemetry-exporter-http-transport",
+      "versionInfo": "0.66b2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/opentelemetry-exporter-http-transport@0.66b2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-opentelemetry-exporter-otlp",
+      "name": "opentelemetry-exporter-otlp",
+      "versionInfo": "1.45.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/opentelemetry-exporter-otlp@1.45.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-opentelemetry-exporter-otlp-common",
+      "name": "opentelemetry-exporter-otlp-common",
+      "versionInfo": "0.66b2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/opentelemetry-exporter-otlp-common@0.66b2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-common",
+      "name": "opentelemetry-exporter-otlp-proto-common",
+      "versionInfo": "1.45.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/opentelemetry-exporter-otlp-proto-common@1.45.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-grpc",
+      "name": "opentelemetry-exporter-otlp-proto-grpc",
+      "versionInfo": "1.45.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/opentelemetry-exporter-otlp-proto-grpc@1.45.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http",
+      "name": "opentelemetry-exporter-otlp-proto-http",
+      "versionInfo": "1.45.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/opentelemetry-exporter-otlp-proto-http@1.45.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-opentelemetry-proto",
+      "name": "opentelemetry-proto",
+      "versionInfo": "1.45.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/opentelemetry-proto@1.45.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-opentelemetry-sdk",
+      "name": "opentelemetry-sdk",
+      "versionInfo": "1.45.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/opentelemetry-sdk@1.45.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-opentelemetry-semantic-conventions",
+      "name": "opentelemetry-semantic-conventions",
+      "versionInfo": "0.66b2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/opentelemetry-semantic-conventions@0.66b2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-packaging",
+      "name": "packaging",
+      "versionInfo": "26.3",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0 OR BSD-2-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/packaging@26.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pip",
+      "name": "pip",
+      "versionInfo": "26.1.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pip@26.1.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pluggy",
+      "name": "pluggy",
+      "versionInfo": "1.7.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pluggy@1.7.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-prometheus-client",
+      "name": "prometheus_client",
+      "versionInfo": "0.26.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0 AND BSD-2-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/prometheus-client@0.26.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-propcache",
+      "name": "propcache",
+      "versionInfo": "0.5.4",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/propcache@0.5.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-protobuf",
+      "name": "protobuf",
+      "versionInfo": "7.36.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "3-Clause BSD License",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/protobuf@7.36.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-psutil",
+      "name": "psutil",
+      "versionInfo": "7.2.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/psutil@7.2.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-psycopg",
+      "name": "psycopg",
+      "versionInfo": "3.3.9",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "LGPL-3.0-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/psycopg@3.3.9"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-psycopg-binary",
+      "name": "psycopg-binary",
+      "versionInfo": "3.3.9",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "LGPL-3.0-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/psycopg-binary@3.3.9"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-psycopg-pool",
+      "name": "psycopg-pool",
+      "versionInfo": "3.3.3",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "LGPL-3.0-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/psycopg-pool@3.3.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pycparser",
+      "name": "pycparser",
+      "versionInfo": "3.12",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pycparser@3.12"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pydantic",
+      "name": "pydantic",
+      "versionInfo": "2.14.4",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pydantic@2.14.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pydantic-core",
+      "name": "pydantic_core",
+      "versionInfo": "2.50.5",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pydantic-core@2.50.5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pygments",
+      "name": "Pygments",
+      "versionInfo": "2.21.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-2-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pygments@2.21.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pyjwt",
+      "name": "PyJWT",
+      "versionInfo": "2.15.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pyjwt@2.15.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pyopenssl",
+      "name": "pyOpenSSL",
+      "versionInfo": "26.4.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache License, Version 2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pyopenssl@26.4.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pytest",
+      "name": "pytest",
+      "versionInfo": "9.2.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pytest@9.2.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pytest-asyncio",
+      "name": "pytest-asyncio",
+      "versionInfo": "1.5.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pytest-asyncio@1.5.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-python-dateutil",
+      "name": "python-dateutil",
+      "versionInfo": "2.9.0.post0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Dual License",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/python-dateutil@2.9.0.post0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-python-pkcs11",
+      "name": "python-pkcs11",
+      "versionInfo": "0.9.4",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/python-pkcs11@0.9.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pytz",
+      "name": "pytz",
+      "versionInfo": "2026.6",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pytz@2026.6"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-pyyaml",
+      "name": "PyYAML",
+      "versionInfo": "6.0.4",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/pyyaml@6.0.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-redis",
+      "name": "redis",
+      "versionInfo": "8.2.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/redis@8.2.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-requests",
+      "name": "requests",
+      "versionInfo": "2.34.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/requests@2.34.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-respx",
+      "name": "respx",
+      "versionInfo": "0.23.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/respx@0.23.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-rich",
+      "name": "rich",
+      "versionInfo": "15.0.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/rich@15.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-shellingham",
+      "name": "shellingham",
+      "versionInfo": "1.5.4",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "ISC License",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/shellingham@1.5.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-six",
+      "name": "six",
+      "versionInfo": "1.17.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/six@1.17.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-sniffio",
+      "name": "sniffio",
+      "versionInfo": "1.3.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/sniffio@1.3.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-sounddevice",
+      "name": "sounddevice",
+      "versionInfo": "0.5.6",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/sounddevice@0.5.6"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-starlette",
+      "name": "starlette",
+      "versionInfo": "1.10.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/starlette@1.10.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-truststore",
+      "name": "truststore",
+      "versionInfo": "0.10.5",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/truststore@0.10.5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-typer",
+      "name": "typer",
+      "versionInfo": "0.29.2",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/typer@0.29.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-types-protobuf",
+      "name": "types-protobuf",
+      "versionInfo": "7.35.1.20260906",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/types-protobuf@7.35.1.20260906"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-typing-extensions",
+      "name": "typing_extensions",
+      "versionInfo": "4.16.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "PSF-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/typing-extensions@4.16.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-typing-inspection",
+      "name": "typing-inspection",
+      "versionInfo": "0.4.5",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/typing-inspection@0.4.5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-urllib3",
+      "name": "urllib3",
+      "versionInfo": "2.8.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/urllib3@2.8.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-uvicorn",
+      "name": "uvicorn",
+      "versionInfo": "0.54.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/uvicorn@0.54.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-watchfiles",
+      "name": "watchfiles",
+      "versionInfo": "1.3.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/watchfiles@1.3.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-websockets",
+      "name": "websockets",
+      "versionInfo": "17.4",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "BSD-3-Clause",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/websockets@17.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-PyPI-yarl",
+      "name": "yarl",
+      "versionInfo": "1.25.1",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/yarl@1.25.1"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Project-Root"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Project-VoicePoC"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-aiohttp"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-aiohttp",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-aiohappyeyeballs"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-aiohttp",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-aiosignal"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-aiohttp",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-attrs"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-aiohttp",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-frozenlist"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-aiohttp",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-multidict"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-aiohttp",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-propcache"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-aiohttp",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-aiohttp",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-yarl"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-aiosignal",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-frozenlist"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-aiosignal",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-anyio"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-anyio",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-idna"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-anyio",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-cffi",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pycparser"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-cryptography"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-cryptography"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-cryptography",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-cffi"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-cryptography",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-fastapi"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-fastapi"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-fastapi",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-annotated-doc"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-fastapi",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-anyio"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-fastapi",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-api"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-fastapi",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pydantic"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-fastapi",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-starlette"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-fastapi",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-fastapi",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-inspection"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-googleapis-common-protos",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-grpcio",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpcore",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-certifi"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpcore",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-h11"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpcore2",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-h11"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpcore2",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-truststore"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-httpx"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-httpx"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpx",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-anyio"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpx",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-certifi"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpx",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-httpcore"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpx",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-idna"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpx2",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-anyio"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpx2",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-httpcore2"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpx2",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-idna"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpx2",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-truststore"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-httpx2",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-json-repair",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pydantic"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-aiofiles"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-numpy"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-types-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-agents"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-agents"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-aiofiles"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-aiohttp"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-av"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-certifi"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-click"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-colorama"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-docstring-parser"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-eval-type-backport"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-httpx2"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-json-repair"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-api"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-blingfire"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-local-inference"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-protocol"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-nest-asyncio"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-numpy"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-openai"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-api"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-exporter-otlp"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-sdk"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-prometheus-client"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-psutil"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pydantic"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pyjwt"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pyyaml"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-sounddevice"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typer"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-types-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-agents",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-watchfiles"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-api"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-api"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-api",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-aiohttp"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-api",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-idna"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-api",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-protocol"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-api",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-multidict"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-api",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-api",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pyjwt"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-api",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-types-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-plugins-cartesia"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-plugins-cartesia"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-plugins-cartesia",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-agents"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-plugins-deepgram"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-plugins-deepgram"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-plugins-deepgram",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-agents"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-plugins-deepgram",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-numpy"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-plugins-elevenlabs"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-plugins-elevenlabs"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-plugins-elevenlabs",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-agents"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-plugins-silero"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-plugins-silero"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-plugins-silero",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-livekit-agents"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-plugins-silero",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-numpy"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-plugins-silero",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-onnxruntime"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-protocol",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-livekit-protocol",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-types-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-markdown-it-py",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-mdurl"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-aiohttp"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-certifi"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-circuitbreaker"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-crc32c"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-cryptography"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-docstring-parser"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pydantic"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pyjwt"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pyopenssl"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-python-dateutil"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-python-pkcs11"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pytz"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-rich"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-oci",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-urllib3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-onnxruntime"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-onnxruntime",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-flatbuffers"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-onnxruntime",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-numpy"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-onnxruntime",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-packaging"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-onnxruntime",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-openai",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-anyio"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-openai",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-httpx2"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-openai",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-jiter"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-openai",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pydantic"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-openai",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-sniffio"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-openai",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-api",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-http-transport",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-api"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-grpc"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-common",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-sdk"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-common",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-proto"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-grpc",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-googleapis-common-protos"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-grpc",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-grpcio"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-grpc",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-api"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-grpc",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-exporter-otlp-common"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-grpc",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-common"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-grpc",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-proto"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-grpc",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-sdk"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-grpc",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-googleapis-common-protos"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-api"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-exporter-http-transport"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-exporter-otlp-common"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-common"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-proto"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-sdk"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-requests"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-exporter-otlp-proto-http",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-proto",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-protobuf"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-sdk",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-api"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-sdk",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-semantic-conventions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-sdk",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-semantic-conventions",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-opentelemetry-api"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-opentelemetry-semantic-conventions",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-psutil"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-psutil"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-psutil",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-colorama"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-psycopg"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-psycopg"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-psycopg",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-psycopg-binary"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-psycopg",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-psycopg-pool",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pydantic"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pydantic"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pydantic",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-annotated-types"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pydantic",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pydantic-core"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pydantic",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pydantic",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-inspection"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pydantic-core",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pyjwt"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pyjwt"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pyjwt",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pyopenssl",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-cryptography"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pyopenssl",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pytest"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pytest"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pytest",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-colorama"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pytest",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-iniconfig"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pytest",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-packaging"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pytest",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pluggy"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pytest",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pygments"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pytest-asyncio"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pytest-asyncio"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pytest-asyncio",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pytest"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-pytest-asyncio",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-python-dateutil",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-six"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-python-pkcs11",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-asn1crypto"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pyyaml"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-requests"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-requests"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-requests",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-certifi"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-requests",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-charset-normalizer"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-requests",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-idna"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-requests",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-urllib3"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-respx",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-httpx"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-rich",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-markdown-it-py"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-rich",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pygments"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-sounddevice",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-cffi"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-starlette",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-anyio"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-starlette",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-typer",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-annotated-doc"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-typer",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-colorama"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-typer",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-pydantic"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-typer",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-rich"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-typer",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-shellingham"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-typing-inspection",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-uvicorn",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-click"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-uvicorn",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-h11"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-uvicorn",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-typing-extensions"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-watchfiles",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-anyio"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-Root",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-websockets"
+    },
+    {
+      "spdxElementId": "SPDXRef-Project-VoicePoC",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-websockets"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-yarl",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-idna"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-yarl",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-multidict"
+    },
+    {
+      "spdxElementId": "SPDXRef-PyPI-yarl",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-PyPI-propcache"
+    }
+  ]
+}

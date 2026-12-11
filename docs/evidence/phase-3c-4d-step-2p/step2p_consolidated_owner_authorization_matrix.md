@@ -1,0 +1,11 @@
+# Step 2P Consolidated Owner Authorization Matrix
+## Phase 3C.4D, Step 2P
+
+| Decision | Current Status | Evidence Available | Missing Evidence | Responsible Party | Exact Approval Required | Technically Executable Locally? | Blocked? |
+|---|---|---|---|---|---|---|---|
+| **1. Project license** | `LICENSE_OWNER_DECISION_REQUIRED` | `LICENSE` (Apache-2.0 text), ADR-000 (`PROPOSED`), `README.md` (`Decision Pending`), comparison record | Explicit owner selection | Project owner | Confirm Apache-2.0, select MIT, or defer | Yes (doc/ADR update once authorized) | **Yes** (awaiting owner) |
+| **2. Third-party dependency legal review** | `LEGAL_REVIEW_REQUIRED` | `.dist-info` metadata, `MODEL_LICENSE` text, SBOMs, `requirements.lock` / `Dockerfile` mapping | Written legal opinion / clearance | Qualified legal counsel | Legal clearance for source & Docker distribution | **No** (requires external counsel) | **Yes** |
+| **3. Dedicated secret scan** | `DEDICATED_SECRET_SCAN_NOT_VERIFIED` | Secondary 2-commit regex scan (0 hits); `gitleaks`/`trufflehog`/`detect-secrets` confirmed absent | Redacted output from an approved scanner | Security owner | Authorize & run local scanner offline, archive redacted report | Yes (once scanner installed out-of-band) | **Yes** |
+| **4. GitHub security reporting** | `GITHUB_SECURITY_REPORTING_OWNER_ACTION_REQUIRED` | Local `SECURITY.md` prepared; `git remote -v` empty | GitHub Private Vulnerability Reporting, contact, triage owner, SLA, path test | Repository owner | Configure GitHub remote & security settings, update `SECURITY.md`, test path | **No** (requires GitHub remote/UI) | **Yes** |
+| **5. Historical evidence publication policy** | `HISTORICAL_EVIDENCE_POLICY_OWNER_DECISION_REQUIRED` | Step 2N/2O/2P historical evidence classification matrix | Explicit owner policy approval | Project owner | Approve local retention/exclusion or direct sanitization | Yes (once authorized) | **Yes** |
+| **6. Release manifest approval** | `RELEASE_MANIFEST_OWNER_APPROVAL_REQUIRED` | Exact proposed allowlist/exclusion list, `.gitignore` & `git ls-files` audits | Explicit owner sign-off on exact paths | Project owner | Approve exact allowlist & exclusions prior to any staging | Yes (once authorized) | **Yes** |
