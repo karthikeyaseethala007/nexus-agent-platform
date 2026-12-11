@@ -405,6 +405,7 @@ def test_twilio_signature_reverse_proxy_forwarded_headers():
 # ---------------------------------------------------------------------------
 # Test 8: Telephony Cross-Tenant Isolation under PostgreSQL RLS
 # ---------------------------------------------------------------------------
+@pytest.mark.integration
 def test_telephony_cross_tenant_isolation_under_rls():
     """
     Validates that PostgreSQL Row-Level Security strictly isolates all telephony tables:

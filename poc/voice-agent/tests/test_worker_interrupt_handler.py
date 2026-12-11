@@ -43,6 +43,25 @@ class _FakeRoom:
         return True
 
 
+class _FakeAudioSource:
+    """Minimal AudioSource so disclosure audio has a real (fake) transport.
+
+    D.6.3 C-001: _deliver_tts_chunk now fails closed when no transport is
+    configured instead of silently counting generated audio as delivered.
+    Production agents always initialize a real AudioSource before start();
+    this harness mirrors that instead of relying on the old silent return.
+    """
+
+    def __init__(self) -> None:
+        self.frames: List[Any] = []
+
+    async def capture_frame(self, frame: Any) -> None:
+        self.frames.append(frame)
+
+    def clear_queue(self) -> None:
+        return None
+
+
 def _make_agent(room: _FakeRoom) -> LiveKitVoiceAgent:
     agent = LiveKitVoiceAgent(
         room_name="nexus-voice-tenant-test-sess1",
@@ -53,6 +72,7 @@ def _make_agent(room: _FakeRoom) -> LiveKitVoiceAgent:
         tts=MockTTS(),
     )
     agent.room = room
+    agent.audio_source = _FakeAudioSource()
     agent.is_connected = True
     return agent
 

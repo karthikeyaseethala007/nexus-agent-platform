@@ -46,26 +46,34 @@ TEST_MASTER_KEK = b"nexus_test_master_kek_32bytes_k!"
 def model_repo():
     if psycopg is None:
         pytest.skip("psycopg is not installed")
-    runtime_uri = _runtime_pg_uri()
-    migration_uri = _migration_pg_uri()
+    try:
+        runtime_uri = _runtime_pg_uri()
+        migration_uri = _migration_pg_uri()
+    except Exception as e:
+        # No configured runtime/migration DB URL here: prerequisite missing
+        # -> SKIP (BLOCKED), never a setup ERROR.
+        pytest.skip(f"Postgres runtime URL not configured: {type(e).__name__}")
     try:
         repo = PostgresModelRepository(runtime_uri, master_kek=TEST_MASTER_KEK)
     except Exception as e:
         pytest.skip(f"Local PostgreSQL not reachable at {runtime_uri}: {e}")
 
     # Clean tables before suite using migration connection
-    with psycopg.connect(migration_uri, autocommit=True) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                TRUNCATE TABLE 
-                    model_usage_ledger, 
-                    model_tool_executions, 
-                    model_tenant_credentials, 
-                    model_tenant_keys 
-                RESTART IDENTITY;
-                """
-            )
+    try:
+        with psycopg.connect(migration_uri, autocommit=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    TRUNCATE TABLE
+                        model_usage_ledger,
+                        model_tool_executions,
+                        model_tenant_credentials,
+                        model_tenant_keys
+                    RESTART IDENTITY;
+                    """
+                )
+    except Exception as e:
+        pytest.skip(f"Local PostgreSQL not reachable for truncation: {e}")
 
     return repo
 

@@ -646,12 +646,16 @@ async def test_p04_bidirectional_twilio_and_exotel_media_runtime_with_livekit_ag
     async def _ex_send(payload: str) -> None:
         exotel_sent.append(payload)
 
+    # recording_consent_granted=True: healthy-media intent. Inbound capture is
+    # fail-closed while consent is PENDING (F-06), so the default PENDING
+    # state would (correctly) forward zero inbound frames.
     tw_runner = CarrierMediaSessionRunner(
         carrier="twilio",
         tenant_id="tenant-media-a",
         agent_id="ag-tw",
         call_sid="CA_MEDIA_01",
         websocket_sender=_tw_send,
+        recording_consent_granted=True,
     )
     ex_runner = CarrierMediaSessionRunner(
         carrier="exotel",
@@ -659,6 +663,7 @@ async def test_p04_bidirectional_twilio_and_exotel_media_runtime_with_livekit_ag
         agent_id="ag-ex",
         call_sid="EX_MEDIA_01",
         websocket_sender=_ex_send,
+        recording_consent_granted=True,
     )
 
     await tw_runner.start()

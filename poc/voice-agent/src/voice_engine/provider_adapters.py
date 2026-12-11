@@ -227,7 +227,13 @@ def resolve_llm_transport_mode(model_manager: Any, model_id: Optional[str]) -> T
         return TransportMode.MOCK
     if (
         (adapter.__class__.__name__ == "OpenRouterAdapter" and adapter.__class__.__module__ == "src.core.model_adapters")
-        or (adapter.__class__.__name__ == "GuardedOpenRouterAdapter" and adapter.__class__.__module__ == "src.voice_engine.openrouter_accounting")
+        # GuardedOpenRouterAdapter canonical home is src.core.openrouter_accounting
+        # (src.voice_engine.openrouter_accounting is a re-export shim), so its
+        # __module__ is the core path. Accept both to avoid false INJECTED.
+        or (
+            adapter.__class__.__name__ == "GuardedOpenRouterAdapter"
+            and adapter.__class__.__module__ in ("src.voice_engine.openrouter_accounting", "src.core.openrouter_accounting")
+        )
     ):
         if (
             getattr(adapter, "http_transport", None) is not None

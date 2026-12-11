@@ -177,6 +177,9 @@ async def test_a_explicit_renewal_rejection_halts_media_and_cleans_up():
         reservation_releaser=_release,
         heartbeat_interval_sec=0.02,
         renewal_timeout_sec=0.5,
+        # Healthy-media intent: inbound capture is fail-closed while consent
+        # is PENDING (F-06); grant it so pre-loss forwarding can be asserted.
+        recording_consent_granted=True,
     )
 
     await runner.start()

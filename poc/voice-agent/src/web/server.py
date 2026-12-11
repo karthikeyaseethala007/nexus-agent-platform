@@ -95,7 +95,9 @@ from src.core.security import VoiceSecurityValidator
 from src.speech.factory import make_speech_factories
 from src.speech.mock_speech import MockSTT, MockTTS
 from src.telephony.carrier_edge import (
+    EdgeAuthorizationError,
     InboundProvisionError,
+    issue_edge_internal_worker_token,
     provision_inbound_carrier_edge_session,
 )
 from src.telephony.media_runtime import CarrierMediaSessionRunner
@@ -1752,6 +1754,7 @@ def create_control_plane_app(
     )
 
     auth_any = make_principal_dependency(ctx.get_authenticator)
+    auth_edge_token_mint = make_principal_dependency(ctx.get_authenticator, required_permission="edge:token:mint")
     auth_voice = make_principal_dependency(ctx.get_authenticator, required_permission="voice:session:create")
     auth_agent_read = make_principal_dependency(ctx.get_authenticator, required_permission="agent:read")
     auth_agent_write = make_principal_dependency(ctx.get_authenticator, required_permission="agent:write")
@@ -2037,6 +2040,71 @@ def create_control_plane_app(
         issued = _issue_scoped_livekit_token(principal, target_room, target_identity)
         issued["agent_id"] = body.agent_id
         return issued
+
+    @app.post("/api/v1/edge/internal-token")
+    def issue_edge_internal_token(body: Dict[str, Any], auth=Depends(auth_edge_token_mint)) -> Dict[str, Any]:
+        """
+        EDGE-GAP-1 D1: issue a one-time CarrierMediaEdge internal worker token.
+
+        The edge HMAC secret never leaves the control plane. Requires the
+        dedicated `edge:token:mint` permission AND principal binding: the
+        authenticated principal subject must equal the requested `worker_id`
+        (workers authenticate as themselves; a tenant user credential cannot
+        mint impersonation tokens for arbitrary workers). Receives only a
+        short-lived, nonce-bound token for an existing validated edge session
+        + reservation owned by that worker; presented (Authorization header)
+        to the edge internal URL.
+        """
+        principal, _ = auth
+        tenant_id = enforce_tenant_match(principal, str(body.get("tenant_id") or ""))
+        if str(body.get("worker_id") or "") != str(getattr(principal, "principal_id", "") or ""):
+            raise HTTPException(status_code=403, detail={"error_code": "ERR_WORKER_BINDING_MISMATCH", "message": "Principal subject does not match requested worker_id."})
+        public_url = ctx.carrier_edge_public_url or ""
+        internal_url = ""
+        if public_url:
+            internal_url = (
+                public_url.replace("https://", "wss://", 1).replace("http://", "ws://", 1).rstrip("/")
+                + "/edge/v1/internal/stream"
+            )
+        if ctx.strict_mode and internal_url.startswith("ws://"):
+            raise HTTPException(status_code=503, detail={"error_code": "ERR_EDGE_URL_INSECURE", "message": "Refusing to issue edge token for plaintext ws:// internal URL in strict mode."})
+        secret = ctx.carrier_edge_auth_secret
+        if not secret:
+            raise HTTPException(status_code=503, detail={"error_code": "ERR_EDGE_SECRET_UNCONFIGURED", "message": "Carrier edge auth secret is not configured."})
+        repo = ctx.telephony_repo or getattr(app.state, "_dev_telephony_repo", None)
+        if repo is None:
+            raise HTTPException(status_code=503, detail={"error_code": "ERR_REPO_UNCONFIGURED", "message": "Telephony repository unavailable."})
+        carrier = str(body.get("carrier") or "").strip().lower()
+        if carrier not in ("twilio", "exotel"):
+            raise HTTPException(status_code=400, detail={"error_code": "ERR_INVALID_CARRIER", "message": "carrier must be twilio or exotel."})
+        try:
+            generation = int(body.get("fencing_generation") or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail={"error_code": "ERR_INVALID_GENERATION", "message": "fencing_generation must be an integer."})
+        try:
+            token, claims = issue_edge_internal_worker_token(
+                repo,
+                secret=secret,
+                tenant_id=tenant_id,
+                carrier=carrier,
+                call_sid=str(body.get("call_sid") or ""),
+                edge_session_id=str(body.get("edge_session_id") or ""),
+                worker_id=str(body.get("worker_id") or ""),
+                fencing_generation=generation,
+            )
+        except EdgeAuthorizationError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail={"error_code": "ERR_EDGE_AUTHORIZATION_REJECTED", "message": scrub_sensitive_string(str(exc))[:180]},
+            )
+        return {
+            "token": token,
+            "edge_session_id": claims.edge_session_id,
+            "internal_url": internal_url,
+            "generation": claims.fencing_generation,
+            "expires_at": claims.exp,
+            "worker_id": claims.worker_id,
+        }
 
     # ------------------------------------------------------------------
     # Agents & Model Configuration (Tenant-Owned)
@@ -4639,9 +4707,8 @@ def create_control_plane_app(
                 ),
             )
 
-            await runner.start()
-
-            # Step 6: Accept WebSocket ONLY AFTER reservation acquisition, eviction confirmation, AND session startup succeed.
+            # Step 6: Accept WebSocket AFTER reservation acquisition, eviction confirmation, and runner configuration,
+            # BEFORE runner.start() plays outbound disclosure audio over the WebSocket.
             await websocket.accept()
             ws_accepted = True
             app.state.active_streams[stream_key] = {
@@ -4658,6 +4725,14 @@ def create_control_plane_app(
                 "bridge": runner.bridge,
                 "handler": runner.handler,
             }
+            try:
+                await runner.start()
+            except Exception:
+                try:
+                    await websocket.close(code=1011, reason="Media session startup failure")
+                except Exception:
+                    pass
+                raise
 
             closure_task = asyncio.create_task(runner.wait_for_closure(), name=f"ws-close-watch-{call_sid}")
             try:

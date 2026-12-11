@@ -27,6 +27,19 @@ class _RecordingSTT(MockSTT):
         await super().push_audio(chunk)
 
 
+class _FakeAudioSource:
+    """Fake transport so session.start() disclosure has an egress path (D.6.3 C-001)."""
+
+    def __init__(self) -> None:
+        self.frames: list = []
+
+    async def capture_frame(self, frame) -> None:
+        self.frames.append(frame)
+
+    def clear_queue(self) -> None:
+        return None
+
+
 def _make_agent(stt: MockSTT) -> LiveKitVoiceAgent:
     agent = LiveKitVoiceAgent(
         room_name="room-af-1",
@@ -36,6 +49,7 @@ def _make_agent(stt: MockSTT) -> LiveKitVoiceAgent:
         stt=stt,
         tts=MockTTS(),
     )
+    agent.audio_source = _FakeAudioSource()
     agent.is_connected = True
     agent.session.is_active = True
     return agent

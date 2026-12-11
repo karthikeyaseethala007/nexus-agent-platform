@@ -48,8 +48,16 @@ TEST_MASTER_KEK = b"nexus_test_master_kek_32bytes_k!"
 def repo():
     if psycopg is None:
         pytest.skip("psycopg not installed")
-    runtime_url = get_runtime_db_url()
-    return PostgresModelRepository(runtime_url, master_kek=TEST_MASTER_KEK)
+    try:
+        runtime_url = get_runtime_db_url()
+    except Exception as e:
+        # No configured runtime DB URL here: prerequisite missing -> SKIP
+        # (BLOCKED), never a setup ERROR.
+        pytest.skip(f"Postgres runtime URL not configured: {type(e).__name__}")
+    try:
+        return PostgresModelRepository(runtime_url, master_kek=TEST_MASTER_KEK)
+    except Exception as e:
+        pytest.skip(f"Postgres not reachable: {e}")
 
 
 @pytest.fixture

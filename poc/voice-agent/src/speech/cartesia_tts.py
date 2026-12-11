@@ -188,6 +188,13 @@ class CartesiaTTS(BaseTTS):
         except websockets.ConnectionClosed as exc:
             self.is_connected = False
             await self._close_ws_silently()
+            rcvd = getattr(exc, "rcvd", None)
+            if rcvd is not None and getattr(rcvd, "code", None) in (1000, 1001):
+                # Clean server close before `done`: stream EOF, not a raised
+                # transport error. The finally block finalizes credit as
+                # AMBIGUOUS (unless completed_cleanly), and session-level
+                # consumers fail closed on the missing final chunk.
+                return
             raise ConnectionError(f"Cartesia TTS WebSocket closed ({type(exc).__name__})") from exc
         finally:
             self._active_context_id = None

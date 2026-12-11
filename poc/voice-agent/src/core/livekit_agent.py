@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import time
 from typing import Any, Callable, Dict, Optional
@@ -180,6 +181,8 @@ class LiveKitVoiceAgent:
             worker_id=worker_id,
             session_ownership_store=effective_ownership_store,
             claim_assigned_session=claim_assigned_session,
+            on_tts_audio_chunk=self._deliver_tts_chunk,
+            on_tts_transport_flush=self._flush_tts_transport,
         )
 
         # Official LiveKit WebRTC state
@@ -261,9 +264,13 @@ class LiveKitVoiceAgent:
     ) -> None:
         """Starts voice session, initializes WebRTC media pipelines, and joins LiveKit room if token supplied."""
         try:
-            await self.session.start(defer_disclosure=defer_disclosure)
+            # D.6.3 C-001: media transport must exist BEFORE session.start(),
+            # because a non-deferred start plays disclosure audio from inside
+            # start(). The previous order started the session first, so the
+            # disclosure had no AudioSource/callback transport at all.
             await self.initialize_webrtc_media()
             self.is_connected = True
+            await self.session.start(defer_disclosure=defer_disclosure)
 
             # Connect to real LiveKit SFU if URL and token provided
             target_url = url or self.livekit_url
@@ -319,11 +326,19 @@ class LiveKitVoiceAgent:
         self.publication_gate.begin_fence(reason="ROOM_DISCONNECTED")
         asyncio.create_task(self.disconnect(reason="ROOM_DISCONNECTED"))
 
+    def _is_disclosure_satisfied(self) -> bool:
+        """Fail-closed disclosure gate: missing attribute or exception returns False."""
+        try:
+            sess = self.session
+            return sess is not None and bool(getattr(sess, "disclosure_satisfied", False))
+        except Exception:
+            return False
+
     async def push_audio_frame(self, frame_or_event: Any) -> None:
         """Pushes an incoming LiveKit AudioFrameEvent or rtc.AudioFrame through Silero VAD and STT."""
         if not self.is_connected:
             return
-        if not getattr(self.session, "disclosure_satisfied", True):
+        if not self._is_disclosure_satisfied():
             return
         frame = _unwrap_audio_frame(frame_or_event)
         if frame is None:
@@ -388,7 +403,12 @@ class LiveKitVoiceAgent:
 
     async def speak_text_to_room(self, text: str) -> None:
         """Streams synthesized speech audio frames directly onto the LiveKit WebRTC audio track."""
-        if not self.is_connected or not self.audio_source or not self.publication_gate.is_open:
+        if (
+            not self.is_connected
+            or not self.audio_source
+            or not self.publication_gate.is_open
+            or not self._is_disclosure_satisfied()
+        ):
             return
 
         self._speech_task = asyncio.create_task(self._stream_speech_loop(text))
@@ -409,40 +429,94 @@ class LiveKitVoiceAgent:
             )
         return await self.publication_gate.execute("audio_capture", lambda: source.capture_frame(frame))
 
+    async def _deliver_tts_chunk(self, chunk: Any) -> None:
+        """
+        Delivers a synthesized TTS audio chunk through exactly one active transport.
+
+        Transport selection (D.6.3 C-001): when a carrier callback
+        (`on_agent_audio_chunk`) is configured it is the sole egress path;
+        otherwise the LiveKit `AudioSource` is used. Audio is never duplicated
+        across both paths, and a chunk with no configured transport fails
+        closed instead of being silently counted as delivered.
+
+        Completion semantics: returning normally means the selected transport
+        accepted the frame (`capture_frame` completed via the publication
+        gate, or the carrier callback accepted the PCM). It does NOT prove
+        remote playback or caller audibility.
+        """
+        if not chunk.audio_bytes:
+            # Empty chunks (e.g. provider final/done markers from Cartesia or
+            # ElevenLabs) carry no audio to deliver. Session-level disclosure
+            # accounting already guards on non-empty bytes, and _stream_speech_loop
+            # passes these markers through; treating them as transport
+            # rejections would fail otherwise-clean completed streams.
+            return
+        use_carrier = self.on_agent_audio_chunk is not None
+        use_livekit = not use_carrier and self.audio_source is not None
+        if not (use_carrier or use_livekit):
+            raise RuntimeError("TTS_TRANSPORT_NOT_CONFIGURED")
+        if not self.is_connected or not self.publication_gate.is_open:
+            raise RuntimeError("TRANSPORT_NOT_OPEN_FOR_AUDIO")
+
+        pcm_out = chunk.audio_bytes
+        out_rate = chunk.sample_rate
+        if out_rate != self.sample_rate:
+            pcm_out = AudioResampler.resample_pcm16(pcm_out, in_rate=out_rate, out_rate=self.sample_rate)
+            out_rate = self.sample_rate
+
+        if use_carrier:
+            res = self.on_agent_audio_chunk(pcm_out, out_rate)
+            if inspect.isawaitable(res):
+                res = await res
+            if res is False:
+                raise RuntimeError("CARRIER_TRANSPORT_REJECTED_AUDIO")
+            return
+
+        frame = AudioConverter.bytes_to_audio_frame(
+            pcm_out,
+            sample_rate=out_rate,
+            num_channels=1,
+        )
+        cap_res = await self.publish_audio_frame(frame)
+        if not cap_res.dispatched or not cap_res.completed or not self.publication_gate.is_open:
+            raise RuntimeError(f"LIVEKIT_PUBLICATION_FAILED:{cap_res.reason}")
+
+    async def _flush_tts_transport(self) -> bool:
+        """
+        Verifies the selected transport remains configured, connected, and open.
+
+        Fails closed (`False`) when no transport is configured, so a flush can
+        never certify delivery that had nowhere to go (D.6.3 C-002). This is a
+        local transport-acceptance check only — not a remote playback ack.
+        """
+        if self.on_agent_audio_chunk is None and self.audio_source is None:
+            return False
+        return bool(self.is_connected and self.publication_gate.is_open)
+
     async def _stream_speech_loop(self, text: str) -> None:
         """Captures TTS audio chunks into rtc.AudioFrame and queues for WebRTC playout."""
+        saw_final_chunk = False
         try:
             async for chunk in self.session.tts.synthesize_stream(text):
-                if not self.is_connected or not self.publication_gate.is_open:
+                if (
+                    not self.is_connected
+                    or not self.publication_gate.is_open
+                    or not self._is_disclosure_satisfied()
+                ):
                     break
                 if self.session.state == ConversationState.INTERRUPTED:
                     if self.audio_source:
                         self.audio_source.clear_queue()
                     break
+                if getattr(chunk, "is_final", False):
+                    saw_final_chunk = True
 
-                # Match TTS output sample rate to AudioSource sample rate before capture_frame
-                pcm_out = chunk.audio_bytes
-                out_rate = chunk.sample_rate
-                if out_rate != self.sample_rate:
-                    pcm_out = AudioResampler.resample_pcm16(pcm_out, in_rate=out_rate, out_rate=self.sample_rate)
-                    out_rate = self.sample_rate
+                await self._deliver_tts_chunk(chunk)
 
-                # Convert raw PCM bytes to LiveKit AudioFrame
-                frame = AudioConverter.bytes_to_audio_frame(
-                    pcm_out,
-                    sample_rate=out_rate,
-                    num_channels=1,
-                )
-                if self.audio_source:
-                    cap_res = await self.publish_audio_frame(frame)
-                    if not cap_res.dispatched or not self.publication_gate.is_open:
-                        break
-                if self.on_agent_audio_chunk is not None and self.publication_gate.is_open:
-                    res = self.on_agent_audio_chunk(pcm_out, out_rate)
-                    if asyncio.iscoroutine(res):
-                        await res
-
-            if self.is_connected and self.publication_gate.is_open:
+            # Review L-6: only publish the transcript when the stream actually
+            # completed with a final chunk; a truncated stream (clean close
+            # without done/final) must not make partial speech look complete.
+            if saw_final_chunk and self.is_connected and self.publication_gate.is_open:
                 # Publish sanitized transcript to participants over room data channel
                 redacted_text, _ = VoiceSecurityValidator.redact_pii(text)
                 await self.publish_sanitized_data_packet({

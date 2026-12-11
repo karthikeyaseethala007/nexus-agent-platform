@@ -93,6 +93,8 @@ class DeepgramSTT(BaseSTT):
         self._last_error: Optional[BaseException] = None
         self._last_failure_reason: Optional[str] = None
         self._closing: bool = False
+        self._truncated: bool = False
+        self._saw_final_result: bool = False
         self.connect_timeout_sec = max(0.01, float(connect_timeout_sec))
         self.send_timeout_sec = max(0.01, float(send_timeout_sec))
         self.recv_timeout_sec = max(0.01, float(recv_timeout_sec))
@@ -204,6 +206,8 @@ class DeepgramSTT(BaseSTT):
         self._last_error = None
         self._last_failure_reason = None
         self._closing = False
+        self._truncated = False
+        self._saw_final_result = False
 
         url = self.get_connection_url()
         headers = {"Authorization": f"Token {self._api_key}"}
@@ -260,6 +264,8 @@ class DeepgramSTT(BaseSTT):
                         confidence=confidence,
                         end_of_turn=end_of_turn,
                     )
+                    if is_final:
+                        self._saw_final_result = True
                     await self._queue.put(res)
         except asyncio.CancelledError:
             raise
@@ -272,10 +278,21 @@ class DeepgramSTT(BaseSTT):
             )
         except websockets.ConnectionClosed as exc:
             self.is_connected = False
-            self._record_sanitized_failure("WS_CLOSED", exc)
-            self._last_error = DeepgramConnectionClosedError(
-                f"Deepgram STT WebSocket closed during receive ({type(exc).__name__})."
-            )
+            rcvd = getattr(exc, "rcvd", None)
+            if rcvd is not None and getattr(rcvd, "code", None) in (1000, 1001):
+                # Clean server close (normal/going-away): stream EOF, not a
+                # transport failure. Queued results still drain via
+                # stream_results without raising — unless the close was not
+                # client-initiated and no final result ever arrived, which
+                # stream_results surfaces as truncation (review M-4).
+                self._record_sanitized_failure("WS_CLOSED_CLEAN", exc)
+                if not self._closing:
+                    self._truncated = True
+            else:
+                self._record_sanitized_failure("WS_CLOSED", exc)
+                self._last_error = DeepgramConnectionClosedError(
+                    f"Deepgram STT WebSocket closed during receive ({type(exc).__name__})."
+                )
         except Exception as exc:
             self.is_connected = False
             self._record_sanitized_failure("RECEIVE_ERROR", exc)
@@ -353,6 +370,10 @@ class DeepgramSTT(BaseSTT):
                 await asyncio.sleep(0.01)
         if self._last_error is not None:
             raise self._last_error
+        if self._truncated and not self._saw_final_result:
+            raise DeepgramConnectionClosedError(
+                "Deepgram STT WebSocket closed cleanly before any final result (truncated stream)."
+            )
 
     async def _cleanup_connection(self, *, send_close_stream: bool = True) -> None:
         """Idempotently cancel/await receive task and close WebSocket without masking caller exceptions."""

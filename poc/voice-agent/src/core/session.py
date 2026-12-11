@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import contextvars
+import inspect
 import logging
 import threading
 import time
@@ -20,6 +22,10 @@ from src.core.security import VoiceSecurityValidator
 from src.speech.base import BaseSTT, BaseTTS, STTResult, TTSAudioChunk
 
 logger = logging.getLogger("nexus.voice_session")
+_DISCLOSURE_SPEAK_AUTH: contextvars.ContextVar[Optional[Tuple[int, str, int]]] = contextvars.ContextVar(
+    "_nexus_disclosure_speak_auth",
+    default=None,
+)
 
 
 class ConversationState(str, Enum):
@@ -113,6 +119,8 @@ class VoiceSession:
         budget_policy: Optional[Any] = None,
         max_output_tokens: Optional[int] = None,
         stt_checkpoint_interval_sec: float = 2.0,
+        on_tts_audio_chunk: Optional[Callable[[TTSAudioChunk], Any]] = None,
+        on_tts_transport_flush: Optional[Callable[[], Any]] = None,
     ):
         if is_strict_environment() and runtime_mode == RuntimeConstructionMode.TEST_INJECTED:
             raise ConfigurationError("TEST_INJECTED runtime_mode is prohibited in staging/production environments.")
@@ -135,6 +143,14 @@ class VoiceSession:
             if effective_ownership_store is None or not hasattr(effective_ownership_store, "reserve_agent_session"):
                 raise ConfigurationError(
                     "PRODUCTION runtime_mode requires PostgreSQL-backed session_ownership_store."
+                )
+            if on_tts_audio_chunk is None:
+                # D.6.3 C-001/C-002: without a transport sink, generated audio
+                # has no egress path and disclosure must never be certified.
+                # Production sessions are built by LiveKitVoiceAgent, which
+                # always wires _deliver_tts_chunk as the sink.
+                raise ConfigurationError(
+                    "PRODUCTION runtime_mode requires an on_tts_audio_chunk transport sink."
                 )
 
         if agent_config is not None:
@@ -161,6 +177,12 @@ class VoiceSession:
         self._disclosure_played: bool = False
         self._disclosure_in_progress: bool = False
         self._disclosure_required_before_capture: bool = False
+        # Carrier/phone mode only (set by CarrierMediaSessionRunner): STT
+        # processing additionally requires granted recording consent, mirroring
+        # the carrier pump's _inbound_capture_permitted gate. WebRTC sessions
+        # leave this False — that distinction is F-02, preserved pending a
+        # maintainer product/compliance decision.
+        self._stt_requires_recording_consent: bool = False
         self.max_duration_seconds = max_duration_seconds
         self.budget_policy = budget_policy
         self.max_output_tokens = max_output_tokens
@@ -204,6 +226,7 @@ class VoiceSession:
         self._terminated: bool = False
         self._in_flight_turn_tasks: Set[asyncio.Task[Any]] = set()
         self._speak_task: Optional[asyncio.Task[Any]] = None
+        self._active_disclosure_nonce: Optional[str] = None
         self._turn_counter: int = 0
         self._event_counter: int = 0
         self.cleanup_errors: List[str] = []
@@ -215,6 +238,8 @@ class VoiceSession:
         self._stt_checkpoint_seq: int = 0
         self._stt_checkpoint_failed: bool = False
         self._stt_checkpoint_in_flight: bool = False
+        self.on_tts_audio_chunk: Optional[Callable[[TTSAudioChunk], Any]] = on_tts_audio_chunk
+        self.on_tts_transport_flush: Optional[Callable[[], Any]] = on_tts_transport_flush
 
     def emit_event(self, event_type: VoiceEventType, payload: Optional[Dict[str, Any]] = None) -> None:
         self._event_counter += 1
@@ -254,6 +279,10 @@ class VoiceSession:
         if self._disclosure_played or self._disclosure_in_progress or self._terminated or not self.disclosure_message:
             return
         self._disclosure_in_progress = True
+        nonce = uuid.uuid4().hex
+        owner_task = asyncio.current_task()
+        self._active_disclosure_nonce = nonce
+        token = _DISCLOSURE_SPEAK_AUTH.set((id(self), nonce, id(owner_task) if owner_task is not None else 0))
         try:
             await self.speak(self.disclosure_message)
             if (
@@ -264,6 +293,8 @@ class VoiceSession:
                 raise RuntimeError("DISCLOSURE_INTERRUPTED_OR_FAILED")
             self._disclosure_played = True
         finally:
+            self._active_disclosure_nonce = None
+            _DISCLOSURE_SPEAK_AUTH.reset(token)
             self._disclosure_in_progress = False
         self.emit_event(VoiceEventType.CONSENT_DISCLOSURE_PLAYED, {"message": self.disclosure_message})
 
@@ -394,8 +425,16 @@ class VoiceSession:
             await self.terminate(reason="CALL_DURATION_EXCEEDED")
             return
 
-        if self.recording_consent_state == "GRANTED" and not self.recording_suppressed:
+        consent_granted = self.recording_consent_state == "GRANTED" and not self.recording_suppressed
+        if consent_granted:
             self._capture_buffer.append(chunk)
+
+        if self._stt_requires_recording_consent and not consent_granted:
+            # Carrier/phone parity (review M-2): the LiveKit-room inbound path
+            # must not feed STT/transcription while recording consent is
+            # pending/revoked, matching the carrier pump gate. WebRTC mode
+            # (_stt_requires_recording_consent=False) is unchanged (F-02).
+            return
 
         try:
             await self.stt.push_audio(chunk)
@@ -484,8 +523,7 @@ class VoiceSession:
         Routes user turn through ModelManager (no hardcoded scripted PoC replies)
         while enforcing recording consent revocation and graceful disconnects.
         """
-        self._last_speak_completed = False
-        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or self._disclosure_in_progress):
+        if self._terminated or self._lease_fenced or not self.disclosure_satisfied:
             return
         if (
             self._ownership_reserved
@@ -704,7 +742,14 @@ class VoiceSession:
     ) -> None:
         """Synthesizes text into streaming audio chunks, with interruption and error handling."""
         self._last_speak_completed = False
-        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or self._disclosure_in_progress):
+        auth_ctx = _DISCLOSURE_SPEAK_AUTH.get()
+        owner_task = asyncio.current_task()
+        authorized_disclosure = (
+            self._disclosure_in_progress
+            and self._active_disclosure_nonce is not None
+            and auth_ctx == (id(self), self._active_disclosure_nonce, id(owner_task) if owner_task is not None else 0)
+        )
+        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or authorized_disclosure):
             return
         if (
             self._ownership_reserved
@@ -745,25 +790,65 @@ class VoiceSession:
                 except Exception:
                     pass
 
+        emitted_audio_bytes = 0
+        transport_delivered_bytes = 0
+        saw_final_chunk = False
+
         async def _run_tts() -> None:
+            nonlocal emitted_audio_bytes, transport_delivered_bytes, saw_final_chunk
             async for chunk in self.tts.synthesize_stream(text):
                 if self.state == ConversationState.INTERRUPTED or self._terminated:
                     break
+                chunk_bytes = chunk.audio_bytes or b""
+                emitted_audio_bytes += len(chunk_bytes)
+                if getattr(chunk, "is_final", False):
+                    saw_final_chunk = True
                 self.emit_event(
                     VoiceEventType.AUDIO_OUTPUT_CHUNK,
-                    {"size_bytes": len(chunk.audio_bytes), "is_final": chunk.is_final},
+                    {"size_bytes": len(chunk_bytes), "is_final": bool(getattr(chunk, "is_final", False))},
                 )
+                if self.on_tts_audio_chunk is not None and len(chunk_bytes) > 0:
+                    sink_res = self.on_tts_audio_chunk(chunk)
+                    if inspect.isawaitable(sink_res):
+                        sink_res = await sink_res
+                    if sink_res is False:
+                        # D.6.3 C-001: a sink rejection is a transport failure,
+                        # never counted as delivered audio.
+                        raise RuntimeError("TTS_TRANSPORT_SINK_REJECTED")
+                    transport_delivered_bytes += len(chunk_bytes)
 
         self._speak_task = asyncio.create_task(_run_tts())
         try:
             await self._speak_task
-            if self.state != ConversationState.INTERRUPTED and not self._terminated:
+            stream_ok = (
+                self.state != ConversationState.INTERRUPTED
+                and not self._terminated
+                and emitted_audio_bytes > 0
+                and saw_final_chunk
+                and (self.on_tts_audio_chunk is None or transport_delivered_bytes > 0)
+            )
+            if stream_ok and self.on_tts_transport_flush is not None:
+                flush_res = self.on_tts_transport_flush()
+                if inspect.isawaitable(flush_res):
+                    flush_res = await flush_res
+                if flush_res is False:
+                    stream_ok = False
+            if stream_ok:
                 self._last_speak_completed = True
         except asyncio.CancelledError:
+            if self._speak_task and not self._speak_task.done():
+                self._speak_task.cancel()
+                try:
+                    await self._speak_task
+                except (asyncio.CancelledError, Exception):
+                    pass
             try:
                 await self.tts.interrupt()
             except Exception:
                 pass
+            cur = asyncio.current_task()
+            if (cur is not None and cur.cancelling() > 0) or self.state != ConversationState.INTERRUPTED:
+                raise
         except Exception as exc:
             self.emit_event(
                 VoiceEventType.ERROR,
@@ -847,8 +932,7 @@ class VoiceSession:
 
     async def _maybe_checkpoint_stt_usage(self, *, force: bool = False) -> None:
         """Persists a bounded incremental STT usage checkpoint under fencing and ownership checks."""
-        self._last_speak_completed = False
-        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or self._disclosure_in_progress):
+        if self._terminated or self._lease_fenced or not self.disclosure_satisfied:
             return
         usage_fn = getattr(self.stt, "usage_snapshot", None)
         if not callable(usage_fn):

@@ -438,7 +438,16 @@ def assert_scratch_db_marker_on_connection(conn: Any) -> None:
             f"({type(exc).__name__}); refusing destructive test operations."
         ) from exc
 
-    val = (row.get("marker_value") if isinstance(row, dict) else row[0]) if row else None
+    # D.6.3 REV-B-01: support dict_row (Mapping) as well as tuple rows.
+    if isinstance(row, Mapping):
+        val = row.get("marker_value")
+    elif row:
+        try:
+            val = row[0]
+        except (TypeError, IndexError, KeyError):
+            val = None
+    else:
+        val = None
     if val != SCRATCH_MARKER_VALUE:
         raise RuntimeDatabaseIdentityError(
             f"SAFETY ABORT: Target database lacks verified '{SCRATCH_MARKER_TABLE}' row "

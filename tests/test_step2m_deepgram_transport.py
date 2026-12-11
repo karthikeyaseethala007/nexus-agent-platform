@@ -194,7 +194,10 @@ def test_08_and_09_malformed_json_and_missing_alternatives_safe():
                 json.dumps({"channel": "not-a-dict"}),
                 json.dumps({"channel": {"alternatives": []}}),
                 valid_msg,
-                websockets.ConnectionClosed(None, None),
+                # Clean server close (1000) = stream EOF after malformed frames.
+                websockets.ConnectionClosed(
+                    websockets.frames.Close(1000, ""), websockets.frames.Close(1000, ""), True
+                ),
             ]
         )
         stt._ws = ws

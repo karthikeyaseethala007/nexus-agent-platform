@@ -119,6 +119,13 @@ class ElevenLabsTTS(BaseTTS):
                             is_final=is_final,
                             format="pcm_s16le",
                         )
+                    elif is_final:
+                        yield TTSAudioChunk(
+                            audio_bytes=b"",
+                            sample_rate=self.sample_rate,
+                            is_final=True,
+                            format="pcm_s16le",
+                        )
                     if is_final:
                         break
         except asyncio.CancelledError:

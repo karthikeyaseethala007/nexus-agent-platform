@@ -13,8 +13,10 @@ strict tenant/session binding, and deterministic teardown on disconnect/cancella
 from __future__ import annotations
 
 import asyncio
+import base64
 import collections
 import inspect
+import json
 import logging
 import threading
 import time
@@ -33,6 +35,9 @@ from src.telephony.sfu_fencing import build_livekit_participant_identity, build_
 from src.telephony.twilio_stream_handler import TwilioMediaStreamHandler
 
 logger = logging.getLogger("nexus.telephony.media_runtime")
+
+
+DEFAULT_PHONE_DISCLOSURE_MESSAGE = "This call is conducted by artificial intelligence and may be recorded."
 
 
 class CarrierMediaSessionRunner:
@@ -78,6 +83,11 @@ class CarrierMediaSessionRunner:
         cleanup_timeout_sec: float = 2.0,
         egress_send_timeout_sec: Optional[float] = 2.0,
         egress_drain_timeout_sec: Optional[float] = None,
+        disclosure_message: Optional[str] = None,
+        recording_consent_granted: bool = False,
+        edge_session_id: Optional[str] = None,
+        edge_control_sender: Optional[Callable[[str], Any]] = None,
+        handler_override: Optional[Any] = None,
     ):
         env_strict = is_strict_environment()
         if strict_mode is False and env_strict:
@@ -249,6 +259,16 @@ class CarrierMediaSessionRunner:
             effective_stt = stt or MockSTT()
             effective_tts = tts or MockTTS()
 
+        resolved_disclosure = (
+            DEFAULT_PHONE_DISCLOSURE_MESSAGE
+            if disclosure_message is None
+            else str(disclosure_message)
+        ).strip()
+        if not resolved_disclosure:
+            raise ConfigurationError(
+                "Non-empty recording disclosure_message is required for carrier phone sessions."
+            )
+
         self.agent = LiveKitVoiceAgent(
             room_name=self.livekit_room_name,
             participant_identity=self.participant_identity,
@@ -257,7 +277,7 @@ class CarrierMediaSessionRunner:
             stt=effective_stt,
             tts=effective_tts,
             system_prompt=system_prompt or "You are a helpful voice assistant.",
-            disclosure_message="",
+            disclosure_message=resolved_disclosure,
             sample_rate=self.target_sample_rate,
             on_event=self._record_event,
             model_manager=model_manager,
@@ -273,8 +293,39 @@ class CarrierMediaSessionRunner:
             publication_timeout_sec=egress_send_timeout_sec,
             publication_drain_timeout_sec=self.egress_drain_timeout_sec,
         )
+        self.agent.session._disclosure_required_before_capture = True
+        # Carrier/phone parity for the LiveKit-room inbound path (review M-2):
+        # STT requires granted recording consent, like the carrier pump.
+        # WebRTC sessions do not set this flag (F-02 preserved).
+        self.agent.session._stt_requires_recording_consent = True
+        self.agent.session.recording_consent_state = "GRANTED" if recording_consent_granted else "PENDING"
+        self.agent.session.recording_suppressed = not bool(recording_consent_granted)
+        self._outbound_sending: bool = False
+        self._outbound_send_failed: bool = False
+        self._edge_session_id: Optional[str] = edge_session_id
+        self._edge_control_sender: Optional[Callable[[str], Any]] = edge_control_sender
+        self._edge_control_seq: int = 0
+        self.agent.session.on_tts_transport_flush = self._flush_disclosure_and_outbound_transport
+        # M-1: consent revocation must propagate to CarrierMediaEdge so its
+        # gate closes immediately (edge also clears its inbound queue when
+        # the synced state is not capture-permitted).
+        _prev_on_recording_stop = self.agent.session.on_recording_stop
 
-        if self.carrier == "twilio":
+        async def _on_recording_stop_sync_edge() -> None:
+            if _prev_on_recording_stop is not None:
+                _res = _prev_on_recording_stop()
+                if asyncio.iscoroutine(_res):
+                    await _res
+            await self.sync_edge_consent_gate()
+
+        self.agent.session.on_recording_stop = _on_recording_stop_sync_edge
+
+        if handler_override is not None:
+            # Edge topology (EDGE-GAP-1 D2-A): caller supplies a handler facet
+            # backed by the authenticated internal edge channel instead of a
+            # direct carrier socket handler.
+            self.handler: Any = handler_override
+        elif self.carrier == "twilio":
             self.handler: Any = TwilioMediaStreamHandler(
                 expected_account_sid=expected_account_sid,
                 expected_call_sid=self.call_sid,
@@ -370,8 +421,18 @@ class CarrierMediaSessionRunner:
                 if self.bridge is not None:
                     self.bridge._outbound_queue.clear()
 
+    def _inbound_capture_permitted(self) -> bool:
+        sess = self.agent.session
+        return (
+            bool(sess.disclosure_satisfied)
+            and sess.recording_consent_state == "GRANTED"
+            and not bool(sess.recording_suppressed)
+        )
+
     def _on_inbound_pcm16(self, pcm16_bytes: bytes) -> None:
         if not pcm16_bytes:
+            return
+        if not self._inbound_capture_permitted():
             return
         with self._state_lock:
             if not self._accepts_media_locked():
@@ -409,17 +470,27 @@ class CarrierMediaSessionRunner:
         if self.agent._speech_task and not self.agent._speech_task.done():
             self.agent._speech_task.cancel()
 
-    def enqueue_agent_audio(self, pcm_bytes: bytes, source_sample_rate: int = 24000) -> None:
-        """Queues LiveKit/TTS PCM audio onto bounded outbound carrier framing queue."""
+    def enqueue_agent_audio(self, pcm_bytes: bytes, source_sample_rate: int = 24000) -> bool:
+        """
+        Queues LiveKit/TTS PCM audio onto bounded outbound carrier framing queue.
+
+        Returns True only when the frame was queued. Returns False when the
+        runner is not accepting media (closing/closed/lease-lost) or when the
+        bounded queue is full (frame NOT queued, drop counted), so callers
+        such as the disclosure path fail closed instead of counting dropped
+        audio as delivered (D.6.3 C-001; review L-1 — no silent eviction).
+        """
         if not pcm_bytes:
-            return
+            return False
         with self._state_lock:
             if not self._accepts_media_locked():
-                return
+                return False
             if len(self._outbound_queue) >= self.max_queue_frames:
                 self.outbound_dropped_frames += 1
+                return False
             self._outbound_queue.append((pcm_bytes, source_sample_rate))
             self._outbound_event.set()
+            return True
 
     async def start(self) -> None:
         try:
@@ -437,21 +508,25 @@ class CarrierMediaSessionRunner:
             self._initialized_webrtc = True
             self.agent.is_connected = True
 
-            await self.agent.session.start()
+            await self.agent.session.start(defer_disclosure=True)
             self._session_started = True
 
             if self.livekit_room_url and self.livekit_room_token:
                 await self.agent.connect_livekit_room(self.livekit_room_url, self.livekit_room_token)
                 self._room_connected = True
 
-            tasks = [
-                asyncio.create_task(self._inbound_pump_loop(), name=f"media-in-{self.call_sid}"),
-                asyncio.create_task(self._outbound_pump_loop(), name=f"media-out-{self.call_sid}"),
-            ]
+            outbound_task = asyncio.create_task(self._outbound_pump_loop(), name=f"media-out-{self.call_sid}")
+            self._tasks = [outbound_task]
             if self._reservation_renewer is not None:
-                tasks.append(asyncio.create_task(self._heartbeat_loop(), name=f"media-hb-{self.call_sid}"))
-            self._tasks = tasks
+                self._tasks.append(asyncio.create_task(self._heartbeat_loop(), name=f"media-hb-{self.call_sid}"))
             self._tasks_started = True
+
+            await self.agent.session.play_disclosure()
+            if not self.agent.session.disclosure_satisfied:
+                raise RuntimeError("DISCLOSURE_NOT_SATISFIED")
+            await self.sync_edge_consent_gate()
+
+            self._tasks.append(asyncio.create_task(self._inbound_pump_loop(), name=f"media-in-{self.call_sid}"))
         except BaseException:
             await self.close(shielded=True, reason="STARTUP_FAILED")
             raise
@@ -555,6 +630,8 @@ class CarrierMediaSessionRunner:
                 with self._state_lock:
                     if not self._accepts_media_locked():
                         break
+                if not self._inbound_capture_permitted():
+                    continue
                 await self.agent.on_track_subscribed(pcm)
                 with self._state_lock:
                     if self._accepts_media_locked():
@@ -582,27 +659,97 @@ class CarrierMediaSessionRunner:
                 with self._state_lock:
                     if not self._accepts_media_locked():
                         break
-                if self.carrier == "twilio":
-                    if not self.handler.stream_sid:
-                        self.handler.stream_sid = self.call_sid
-                    if self.bridge is not None:
-                        self.bridge.stream_sid = self.handler.stream_sid
-                        payload = self.bridge.format_outbound_agent_audio(pcm, source_sample_rate=rate)
-                        send_res = await self._guarded_websocket_send(payload, operation="twilio_media")
-                        sent_ok = bool(send_res.dispatched and send_res.completed)
+                    self._outbound_sending = True
+                sent_ok = False
+                try:
+                    if self.carrier == "twilio":
+                        if not self.handler.stream_sid:
+                            self.handler.stream_sid = self.call_sid
+                        if self.bridge is not None:
+                            self.bridge.stream_sid = self.handler.stream_sid
+                            payload = self.bridge.format_outbound_agent_audio(pcm, source_sample_rate=rate)
+                            send_res = await self._guarded_websocket_send(payload, operation="twilio_media")
+                            sent_ok = bool(send_res.dispatched and send_res.completed)
+                        else:
+                            sent_payload = await self.handler.send_media(pcm, source_rate=rate)
+                            sent_ok = sent_payload is not None
                     else:
-                        sent_payload = await self.handler.send_media(pcm, source_rate=rate)
-                        sent_ok = sent_payload is not None
-                else:
-                    sent_payload = await self.handler.send_media(pcm, source_rate=rate)
-                    sent_ok = sent_payload is not None
-                with self._state_lock:
-                    if sent_ok and self._accepts_media_locked():
-                        self.outbound_frames_sent += 1
-                    elif not self._accepts_media_locked():
-                        break
+                        if self.handler.is_stopped:
+                            sent_ok = False
+                        elif self.handler.is_started:
+                            sent_payload = await self.handler.send_media(pcm, source_rate=rate)
+                            sent_ok = sent_payload is not None
+                        else:
+                            # Pre-start disclosure egress on Exotel still routes through MediaEgressGate
+                            pcm_exo = pcm
+                            if rate != self.target_sample_rate:
+                                from src.speech.audio_converter import AudioResampler
+                                pcm_exo = AudioResampler.resample_pcm16(
+                                    pcm_exo, in_rate=rate, out_rate=self.target_sample_rate
+                                )
+                            rem = len(pcm_exo) % 320
+                            if rem != 0:
+                                pcm_exo += b"\x00" * (320 - rem)
+                            exo_payload = json.dumps({
+                                "event": "media",
+                                "media": {"payload": base64.b64encode(pcm_exo).decode("utf-8")},
+                            })
+                            send_res = await self._guarded_websocket_send(exo_payload, operation="exotel_media")
+                            sent_ok = bool(send_res.dispatched and send_res.completed)
+                finally:
+                    with self._state_lock:
+                        self._outbound_sending = False
+                        if sent_ok and self._accepts_media_locked():
+                            self.outbound_frames_sent += 1
+                        elif not sent_ok:
+                            self._outbound_send_failed = True
+                if not self._accepts_media_locked():
+                    break
         except asyncio.CancelledError:
             pass
+
+    async def _flush_disclosure_and_outbound_transport(self) -> bool:
+        """Waits for outbound carrier queue drain and confirms no transport errors or drops occurred."""
+        if not await self.agent._flush_tts_transport():
+            return False
+        await self.drain_queues(timeout_sec=self.egress_drain_timeout_sec or 2.0)
+        with self._state_lock:
+            return bool(
+                not self.is_closed
+                and not self.lease_lost
+                and self.egress_gate.is_open
+                and len(self._outbound_queue) == 0
+                and not self._outbound_sending
+                and self.outbound_dropped_frames == 0
+                and not self._outbound_send_failed
+            )
+
+    async def sync_edge_consent_gate(self) -> None:
+        """Emits an authenticated, monotonically sequenced consent_gate update to CarrierMediaEdge if configured."""
+        if self._edge_control_sender is None or not self._edge_session_id:
+            return
+        self._edge_control_seq += 1
+        sess = self.agent.session
+        payload = json.dumps({
+            "msg_type": "consent_gate",
+            # Binding fields (D.6.3 EDGE-CG-01): the authenticated channel
+            # already binds tenant/carrier/call/worker/generation via token
+            # claims; echoing them lets the receiver fail closed on any
+            # frame-level mismatch as defense-in-depth.
+            "tenant_id": self.tenant_id,
+            "carrier": self.carrier,
+            "call_sid": self.call_sid,
+            "edge_session_id": self._edge_session_id,
+            "generation": int(self.fencing_generation or 0),
+            "seq": self._edge_control_seq,
+            "disclosure_satisfied": bool(sess.disclosure_satisfied),
+            "recording_consent_granted": bool(
+                sess.recording_consent_state == "GRANTED" and not sess.recording_suppressed
+            ),
+        })
+        res = self._edge_control_sender(payload)
+        if asyncio.iscoroutine(res):
+            await res
 
     async def drain_queues(self, timeout_sec: float = 0.5) -> None:
         """Waits briefly for in-flight inbound/outbound pump queues to flush cleanly."""
@@ -610,7 +757,7 @@ class CarrierMediaSessionRunner:
         while (
             not self.is_closed
             and not self.lease_lost
-            and (self._inbound_queue or self._outbound_queue)
+            and (self._inbound_queue or self._outbound_queue or self._outbound_sending)
             and asyncio.get_running_loop().time() < deadline
         ):
             await asyncio.sleep(0.01)

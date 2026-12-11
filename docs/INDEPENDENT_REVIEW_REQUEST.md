@@ -132,3 +132,43 @@
   - Relocated `qualification_guardrails.py`, `openrouter_accounting.py`, and `TransportMode` preserve lazy import boundaries (`0` `src.voice_engine` imports in production code) and `DeprecationWarning` isolation via PEP 562 `__getattr__`.
   - `isolated_telephony_pg` enforces `NEXUS_ALLOW_DESTRUCTIVE_TEST_DB=1`, `NEXUS_DB_TEST_URL`, `NEXUS_DB_TEST_MAINT_URL`, `assert_isolated_test_db_url`, and `assert_scratch_db_marker_on_connection` without falling back to `NEXUS_DB_RUNTIME_URL`/`NEXUS_DB_MIGRATION_URL`.
 - **Known Limitations:** Live audible SFU playback (`NEXUS_ACCEPTANCE_REAL_AUDIO=1`), `CarrierMediaSessionRunner` (`src/telephony/media_runtime.py` uses `disclosure_message=""` with no deferred disclosure gate), root `tests/test_p04_*` synthetic fixture strings, and Python 3.12 runtime `pytest` remain `NOT_RUN` / unverified.
+
+---
+
+## 3. Phase D.3 Uncommitted Remediation (Group G — `PENDING` Independent Review)
+
+- **Base Commit:** `ab90150` (`main`, uncommitted working-tree changes)
+- **Evidence & Review Package:**
+  - `docs/evidence/phase-d3/D3_INDEPENDENT_REVIEW_PACKAGE.md` (Review A: Phone Disclosure & Consent; Review B: Root PG Test Isolation; Review C: Regression & Scope — all `PENDING`)
+  - `docs/evidence/phase-d3/D3_VERIFICATION_EVIDENCE.md`
+  - `docs/evidence/phase-d3/phone_disclosure.diff`
+  - `docs/evidence/phase-d3/root_pg_isolation.diff`
+- **Status:** `PENDING` independent security review; compliance approval `BLOCKED`; live audio / carrier / PG acceptance `NOT_RUN` / `BLOCKED`.
+
+---
+
+## 4. Phase D.6.3 Uncommitted Remediation (Group H — `PENDING` Independent Review)
+
+- **Base Commit:** `ab90150` (`main`); all D.6.3 changes are uncommitted working-tree edits on top of the D.3/D.6/D.6.1 tree above. No commits/pushes made.
+- **Evidence:** `docs/evidence/phase-d6-3/D6_3_DISCLOSURE_DELIVERY_REPORT.md`, `docs/evidence/phase-d6-3/EDGE_GAP1_DECISION_BRIEF.md`, `REMAINING_WORK.md`
+- **Command:**
+  ```bash
+  git diff HEAD -- poc/voice-agent/src/core/livekit_agent.py poc/voice-agent/src/core/session.py poc/voice-agent/src/core/db_config.py poc/voice-agent/src/speech/deepgram_stt.py poc/voice-agent/src/speech/cartesia_tts.py poc/voice-agent/src/telephony/media_runtime.py poc/voice-agent/src/telephony/carrier_edge.py poc/voice-agent/src/voice_engine/provider_adapters.py tests/conftest.py
+  ```
+  plus new untracked files `poc/voice-agent/src/telephony/edge_worker_client.py`, `poc/voice-agent/tests/test_d63_disclosure_delivery.py`, `poc/voice-agent/tests/test_d63_carrier_edge_internal.py`.
+- **Security Properties to Check:**
+  - Disclosure audio reaches exactly one transport (carrier callback xor LiveKit AudioSource); no silent no-transport success; sink `False`/exception/cancellation fails the speak and keeps the gate closed; production sessions require a transport sink.
+  - Gate threshold is transport *accepted/drained* only (LiveKit per-frame capture completion; carrier egress-send completion + queue drain). No remote-playback/audibility claim is made anywhere (C-004 remains `NOT_VERIFIABLE_OFFLINE`).
+  - `connect_and_start` initializes media before `session.start()` so non-deferred disclosure has an egress path (Group D item 7 follow-up; live audibility still `NOT_RUN`).
+  - Edge consent: producer token is header-only, fresh per connect, never logged; receiver binds tenant/carrier/call/edge_session/generation, enforces monotonic seq **across reconnects** (no reset), replay rejection, control-frame size caps, and fail-closed disconnect/revocation cleanup. External/carrier messages cannot grant consent.
+  - ElevenLabs/Cartesia final-frame signaling is payload-independent; empty-only streams cannot satisfy disclosure. Deepgram/Cartesia clean close (1000/1001) is EOF; abnormal closes still surface.
+  - PG scratch-marker extraction supports tuple/list/dict rows and fails closed otherwise; no test connects to a database.
+  - F-02/F-06 behavior unchanged (no STT/consent policy decided in code).
+- **Known Limitations:** EDGE-GAP-1 deployment wiring absent (see decision brief); seq continuity across handle recreation needs durable state; root `test_30_protected_file_hashes_unchanged` fails pending a maintainer hash-baseline decision (9 of 14 pinned files intentionally changed by D.1/D.6/D.6.3).
+- **Exercising Tests:**
+  - `pytest -q tests/test_d63_disclosure_delivery.py tests/test_d63_carrier_edge_internal.py tests/test_phone_disclosure_and_speak_auth.py tests/test_worker_interrupt_handler.py` (`59 passed`, from `poc/voice-agent`)
+  - Offline baseline `pytest -q -m "not integration" --ignore=tests/test_live_sfu_integration.py -rs` (`383 passed, 34 skipped`, exit 0; also verified under Python 3.12.14)
+  - Root suite `pytest -q tests -m "not integration"` (`364 passed, 0 failed, 168 skipped, 0 errors`, exit 0; two client-observed barge-in tests are timing-flaky under load)
+  - `gitleaks detect --no-git --source=<changed file> --redact --no-banner` (clean on D.6.3 files; legacy test fakes unchanged from HEAD)
+- **Status:** `PENDING` independent security review; compliance approval `BLOCKED` (F-02/F-06); live acceptance `NOT_RUN`.
+- **Subagent self-review (2026-12-11, not independent approval):** no criticals; 1 High + 4 Medium + 6 Low. Fixed: internal-token endpoint now requires dedicated `edge:token:mint` permission and binds principal subject to `worker_id` (no tenant-user impersonation minting); strict mode refuses plaintext `ws://` token URLs; consent revocation re-syncs to the edge (queue cleared); full outbound queue fails closed instead of silent eviction; `consent_gate` frames must echo full tenant/carrier/call binding; client drops misbound/replayed inbound frames and serializes sends under one sequencer; Deepgram clean-close-before-final surfaces as truncation; room transcript published only after a final chunk. Open by design: M-2 (LiveKit STT consent) is F-02 — WebRTC behavior preserved pending maintainer decision; carrier/phone mode now gates STT on recording consent for parity with the carrier pump (narrow flag, regression-tested both ways); cross-restart seq persistence and live edge deployment remain documented limitations (`EDGE_GAP1_DECISION_BRIEF.md`).

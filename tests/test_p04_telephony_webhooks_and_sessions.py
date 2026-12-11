@@ -347,7 +347,16 @@ def test_asgi_twilio_and_exotel_webhooks_and_websocket_cleanup():
     ) as ws:
         assert len(dev_app.state.active_streams) == 1
         ws.send_text(json.dumps({"event": "start", "callSid": "exo_asgi_dev_203"}))
-        assert ws.receive_json()["ack"] == "ok"
+        # D.6.3: the legacy handler plays disclosure audio (pre-start egress)
+        # before it reads/acks the carrier start message, so media frames may
+        # precede the start ack. Drain until the ack, requiring the ack event.
+        ack_payload = None
+        for _ in range(50):
+            frame = ws.receive_json()
+            if isinstance(frame, dict) and frame.get("ack") == "ok":
+                ack_payload = frame
+                break
+        assert ack_payload is not None and ack_payload.get("event") == "start"
     assert len(dev_app.state.active_streams) == 0
 
 

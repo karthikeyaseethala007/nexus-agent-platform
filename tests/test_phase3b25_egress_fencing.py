@@ -78,6 +78,15 @@ async def test_a_lease_loss_before_admission():
     async def _raw_send(payload: str) -> None:
         raw_sent.append(payload)
 
+    # D.6.3: renewal succeeds through the startup window (disclosure must
+    # drain through transport before start completes), then fails so the
+    # lease-loss fence lands before any post-start admission, as intended.
+    _renew_calls = {"n": 0}
+
+    def _renew_startup_then_fail() -> bool:
+        _renew_calls["n"] += 1
+        return _renew_calls["n"] <= 25
+
     runner = CarrierMediaSessionRunner(
         carrier="twilio",
         tenant_id="tenant-3b25-a",
@@ -87,10 +96,15 @@ async def test_a_lease_loss_before_admission():
         stt=_StubSTT(),
         tts=_StubTTS(),
         reservation_owner_id="own-a",
-        reservation_renewer=lambda: False,
+        reservation_renewer=_renew_startup_then_fail,
         heartbeat_interval_sec=0.01,
     )
     await runner.start()
+    # D.6.3: startup disclosure legitimately dispatched once through the gate;
+    # snapshot baselines so post-start fence assertions measure only new sends.
+    _handed_baseline = runner.egress_gate.handed_to_transport_count
+    _rejected_baseline = runner.egress_gate.rejected_before_dispatch_count
+    raw_sent.clear()
     try:
         await asyncio.wait_for(runner._close_done_event.wait(), timeout=2.0)
         assert runner.egress_gate.state == EgressGateState.CLOSED
@@ -106,8 +120,8 @@ async def test_a_lease_loss_before_admission():
         assert r_ctl.admitted is False and r_ctl.rejected_before_dispatch is True
         assert r_media is None and r_mark is None and r_clear == ""
         assert raw_sent == []
-        assert runner.egress_gate.handed_to_transport_count == 0
-        assert runner.egress_gate.rejected_before_dispatch_count >= 5
+        assert runner.egress_gate.handed_to_transport_count == _handed_baseline
+        assert runner.egress_gate.rejected_before_dispatch_count >= _rejected_baseline + 5
         assert runner.egress_gate.completed_after_fence_count == 0
     finally:
         await runner.close()
@@ -132,6 +146,12 @@ async def test_b_send_waiting_for_admission_rejected_on_fence():
         reservation_owner_id="own-b",
     )
     await runner.start()
+    # D.6.3: startup disclosure legitimately dispatches through the egress
+    # gate. Snapshot counters and clear the capture so assertions below measure
+    # only the post-start waiting send under test.
+    _handed_baseline = runner.egress_gate.handed_to_transport_count
+    _rejected_baseline = runner.egress_gate.rejected_before_dispatch_count
+    raw_sent.clear()
     try:
         # Hold admission lock externally before queueing a send
         await runner.egress_gate._admission_lock.acquire()
@@ -151,8 +171,8 @@ async def test_b_send_waiting_for_admission_rejected_on_fence():
         assert send_res.dispatched is False
         assert send_res.completed is False
         assert send_res.rejected_before_dispatch is True
-        assert runner.egress_gate.rejected_before_dispatch_count == 1
-        assert runner.egress_gate.handed_to_transport_count == 0
+        assert runner.egress_gate.rejected_before_dispatch_count == _rejected_baseline + 1
+        assert runner.egress_gate.handed_to_transport_count == _handed_baseline
         assert raw_sent == []
     finally:
         if runner.egress_gate._admission_lock.locked():
@@ -169,7 +189,13 @@ async def test_c_lease_loss_during_active_send_cancels_within_bound():
     allow_renew = True
     renew_called = asyncio.Event()
 
+    # D.6.3: blocking applies only to the post-start send under test; the
+    # disclosure egress during start must pass through so startup completes.
+    block_enabled = {"on": False}
+
     async def _blocking_transport(payload: str) -> None:
+        if not block_enabled["on"]:
+            return
         raw_dispatched.append(payload)
         entered_transport.set()
         await never_finish.wait()
@@ -194,11 +220,13 @@ async def test_c_lease_loss_during_active_send_cancels_within_bound():
         egress_drain_timeout_sec=0.15,
     )
     await runner.start()
+    block_enabled["on"] = True
+    _handed_baseline = runner.egress_gate.handed_to_transport_count  # disclosure dispatched once at startup
     try:
         send1_task = asyncio.create_task(runner.websocket_sender('{"event":"media","id":1}'))
         await asyncio.wait_for(entered_transport.wait(), timeout=1.0)
         assert runner.egress_gate.in_flight_count == 1
-        assert runner.egress_gate.handed_to_transport_count == 1
+        assert runner.egress_gate.handed_to_transport_count == _handed_baseline + 1
 
         # Trigger lease loss while send1 is actively blocked inside transport
         allow_renew = False
@@ -234,7 +262,13 @@ async def test_d_concurrent_stop_and_lease_loss_single_idempotent_cleanup():
     hb_release = asyncio.Event()
     releases: List[str] = []
 
+    # D.6.3: slow/blocking behavior applies only after startup completes;
+    # disclosure egress during start passes through immediately.
+    block_enabled = {"on": False}
+
     async def _slow_transport(_payload: str) -> None:
+        if not block_enabled["on"]:
+            return
         entered.set()
         await gate_block.wait()
 
@@ -258,6 +292,7 @@ async def test_d_concurrent_stop_and_lease_loss_single_idempotent_cleanup():
         egress_drain_timeout_sec=0.1,
     )
     await runner.start()
+    block_enabled["on"] = True
     send_t = asyncio.create_task(runner.websocket_sender('{"event":"media"}'))
     await asyncio.wait_for(entered.wait(), timeout=1.0)
     await asyncio.wait_for(hb_sync.wait(), timeout=1.0)
@@ -401,7 +436,13 @@ async def test_g_delayed_transport_bounded_shutdown_and_post_fence_rejection():
     finish_transport = asyncio.Event()
     handed: List[str] = []
 
+    # D.6.3: delayed/blocking behavior applies only after startup; the
+    # disclosure egress during start completes immediately.
+    block_enabled = {"on": False}
+
     async def _delayed_transport(payload: str) -> None:
+        if not block_enabled["on"]:
+            return
         handed.append(payload)
         entered.set()
         await finish_transport.wait()
@@ -419,6 +460,8 @@ async def test_g_delayed_transport_bounded_shutdown_and_post_fence_rejection():
         egress_drain_timeout_sec=0.08,
     )
     await runner.start()
+    block_enabled["on"] = True
+    _handed_baseline = runner.egress_gate.handed_to_transport_count  # disclosure dispatched once at startup
     t0 = time.monotonic()
     t_send = asyncio.create_task(runner.websocket_sender('{"event":"media","n":1}'))
     await asyncio.wait_for(entered.wait(), timeout=1.0)
@@ -428,7 +471,7 @@ async def test_g_delayed_transport_bounded_shutdown_and_post_fence_rejection():
     assert elapsed < 0.8
     assert runner.egress_gate.state == EgressGateState.CLOSED
     assert runner.egress_gate.in_flight_at_shutdown_count == 1
-    assert runner.egress_gate.handed_to_transport_count == 1
+    assert runner.egress_gate.handed_to_transport_count == _handed_baseline + 1
 
     # Any send attempted after fence MUST be rejected before dispatch
     r_late = await runner.websocket_sender('{"event":"media","n":2}')

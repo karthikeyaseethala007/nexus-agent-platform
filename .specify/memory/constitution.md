@@ -1,50 +1,45 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Nexus Agent Platform Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Local-Only & Explicit Authorization
+- Work strictly locally: no `git push`, no creating or adding new git remotes, and no remote repository operations.
+- Do not create git commits, create or switch git branches (including via Spec-Kit `before_specify` hooks), or invoke `.specify/extensions.yml` hooks without explicit user approval.
+- Do not install or update packages, tools, or skills without explicit user approval.
+- Do not call `gh`, `glab`, `codex`, or outside-review CLIs; browser tools may access `localhost` (`127.0.0.1`) URLs only.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. Infrastructure, Database, External Service & Secret Hygiene
+- Do not contact external APIs/services, connect to databases, or make paid LLM/TTS/STT/API provider calls without explicit authorization.
+- Do not provision infrastructure, start services or containers, create databases, run migrations, or apply schema changes without explicit approval.
+- Never run destructive PostgreSQL tests or set `NEXUS_ALLOW_DESTRUCTIVE_TEST_DB` (or `NEXUS_ALLOW_DESTRUCTIVE_TEST_REDIS`) without explicit approval.
+- Never print, generate, or rotate secrets, and never open secret files.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. Non-Negotiable Security Controls
+- Never weaken or bypass OIDC `RS256` verification (no `HS*`/`none` fallback, canonical `tenant_id` claim only), fail-closed Redis JTI revocation, or OCI Vault KMS envelope encryption.
+- Never weaken or bypass PostgreSQL `FORCE` Row-Level Security (RLS), role separation (`nexus_app`, `nexus_maintenance`, `nexus_admin`), tenant isolation, HITL cryptographic approval gates, or session/egress fencing.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. Test Integrity & Truthful Reporting
+- Never skip, weaken, or fake tests or security controls to obtain a pass.
+- Report every result truthfully: `BLOCKED` and `NOT_RUN` are never passes, and mocked or offline checks are never claimed as live passes.
+- Label all agent-executed results `SELF-VERIFIED` unless verified by an independent reviewer.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. Frozen Scope & Write Boundaries
+- Feature scope is frozen: no new feature work, Spec-Kit workflow execution, codebase edits, or ignore-file modifications (such as `.gitignore` / `.dockerignore`) without explicit user approval.
+- Keep any approved Spec-Kit artifacts within `.specify/` and `specs/` unless explicitly authorized otherwise.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+## Additional Constraints & Security Boundaries
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+- **Authoritative Baseline:** Repository `GEMINI.md` overrides all external, plugin, gstack, and Spec-Kit skills, templates, hooks, and workflows on any conflict.
+- **External Acceptance Gates:** Live `postgres` (prod/staging), `redis`, `oci-kms`, `oidc`, `model-manager`, `livekit`, `media-providers`, and `pgvector`/TLS/HA/backup-restore remain separate acceptance gates requiring explicit authorization and prerequisite verification.
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+## Development Workflow & Verification Gates
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+- Any approved change must preserve existing comments/docstrings outside the change scope, pass targeted offline regression tests plus the platform-only offline baseline, and pass `gitleaks --redact` before any approved local commit.
+- Note that `specs/` at the repository root is tracked by Git unless ignored, whereas `.specify/feature.json` is machine-local and ignored by `.specify/.gitignore` and `.agents/` is ignored by root `.gitignore`.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- `GEMINI.md` wins on any conflict with this Constitution or any Spec-Kit artifact.
+- Amendments to this Constitution require explicit user approval and must not relax any guardrail in `GEMINI.md`.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 0.1.0-draft | **Ratified**: UNRATIFIED (Draft) | **Last Amended**: 2026-12-07

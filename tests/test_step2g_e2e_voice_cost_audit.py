@@ -120,7 +120,11 @@ class _FakeWebSocket:
     async def recv(self) -> Any:
         if not self._recv:
             import websockets
-            raise websockets.ConnectionClosed(None, None)
+            # Exhausted fake stream ends with a clean server close (EOF),
+            # mirroring a well-behaved provider closing after the turn.
+            raise websockets.ConnectionClosed(
+                websockets.frames.Close(1000, ""), websockets.frames.Close(1000, ""), True
+            )
         item = self._recv.pop(0)
         if isinstance(item, BaseException):
             raise item
@@ -146,9 +150,10 @@ def test_part1_strict_canary_adapter_and_limit_enforcement(monkeypatch):
     monkeypatch.setenv("NEXUS_OCI_KMS_CRYPTO_ENDPOINT", "https://kms.us-ashburn-1.oraclecloud.com")
     monkeypatch.setenv("NEXUS_OCI_KMS_MGMT_ENDPOINT", "https://kms.us-ashburn-1.oraclecloud.com")
     monkeypatch.setenv("NEXUS_OCI_KMS_KEY_ID", "ocid1.key.oc1..fake")
-    monkeypatch.setenv("NEXUS_DB_RUNTIME_URL", APP_TEST_DB_URL)
-    monkeypatch.setenv("NEXUS_DB_MAINTENANCE_URL", MAINT_TEST_DB_URL)
-    monkeypatch.setenv("NEXUS_REDIS_URL", "redis://127.0.0.1:6379/0")
+    # Production config validation requires TLS (sslmode) on DB conninfos.
+    monkeypatch.setenv("NEXUS_DB_RUNTIME_URL", APP_TEST_DB_URL + " sslmode=require")
+    monkeypatch.setenv("NEXUS_DB_MAINTENANCE_URL", MAINT_TEST_DB_URL + " sslmode=require")
+    monkeypatch.setenv("NEXUS_REDIS_URL", "rediss://127.0.0.1:6379/0")
     monkeypatch.setenv("NEXUS_STREAM_TOKEN_SECRET", "0123456789abcdef0123456789abcdef")
 
     monkeypatch.setenv("NEXUS_MODEL_EXECUTION_MODE", "LIVE_ONLY")

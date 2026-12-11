@@ -51,7 +51,7 @@ from src.web.security_middleware import TrustedProxyConfig
 
 logger = logging.getLogger("nexus.telephony.carrier_edge")
 
-ALLOWED_EDGE_MEDIA_TYPES = frozenset({"audio", "dtmf", "mark", "clear", "stop", "ping"})
+ALLOWED_EDGE_MEDIA_TYPES = frozenset({"audio", "dtmf", "mark", "clear", "stop", "ping", "consent_gate"})
 MAX_EDGE_FRAME_BYTES = 65536
 _FORBIDDEN_QUERY_SECRET_KEYS = frozenset(
     {"token", "auth", "edge_token", "access_token", "authorization", "capability", "cap", "nexus_cap"}
@@ -714,6 +714,61 @@ def record_and_mint_edge_authorization(
     return token, claims
 
 
+def issue_edge_internal_worker_token(
+    repo: Any,
+    *,
+    secret: str,
+    tenant_id: str,
+    carrier: str,
+    call_sid: str,
+    edge_session_id: str,
+    worker_id: str,
+    fencing_generation: int,
+    ttl_sec: float = 30.0,
+) -> Tuple[str, EdgeAuthorizationPayload]:
+    """
+    Validates an existing edge session + stream reservation for a specific
+    worker/generation, then mints and nonce-records a one-time internal
+    worker token (EDGE-GAP-1 D1). Fails closed with `EdgeAuthorizationError`
+    on any binding mismatch; callers must not fall back to minting without
+    the repo checks. The returned token is the only credential the worker
+    presents to `/edge/v1/internal/stream` (Authorization header).
+    """
+    ok_sess, sess_err = repo.validate_edge_session(
+        tenant_id,
+        carrier,
+        call_sid,
+        edge_session_id=edge_session_id,
+        worker_id=worker_id,
+        expected_generation=int(fencing_generation),
+    )
+    if not ok_sess:
+        raise EdgeAuthorizationError(sess_err or "Edge session inactive or superseded")
+    res_rec = repo.get_stream_reservation(tenant_id, carrier, call_sid)
+    if (
+        res_rec is None
+        or res_rec.owner_id != worker_id
+        or int(res_rec.fencing_generation) != int(fencing_generation)
+        or res_rec.takeover_state
+        not in (
+            TakeoverState.WORKER_NEW_GENERATION_AUTHORIZED.value,
+            TakeoverState.ACTIVE_NEW.value,
+        )
+    ):
+        raise EdgeAuthorizationError("RESERVATION_TAKEOVER_NOT_AUTHORIZED")
+    return record_and_mint_edge_authorization(
+        repo,
+        secret=secret,
+        tenant_id=tenant_id,
+        carrier=carrier,
+        call_sid=call_sid,
+        fencing_generation=int(fencing_generation),
+        edge_session_id=edge_session_id,
+        worker_id=worker_id,
+        ttl_sec=ttl_sec,
+    )
+
+
 def record_and_mint_carrier_capability(
     repo: Any,
     *,
@@ -1084,6 +1139,37 @@ class ActiveEdgeHandle:
     dropped_outbound_frames: int = 0
     inbound_queue: Deque[bytes] = field(default_factory=lambda: collections.deque(maxlen=250))
     frame_latencies_ms: List[float] = field(default_factory=list)
+    disclosure_satisfied: bool = False
+    recording_consent_granted: bool = False
+    inbound_drain_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def is_inbound_capture_permitted(self) -> bool:
+        return bool(
+            not self.revoked
+            and self.egress_gate.is_active
+            and self.disclosure_satisfied
+            and self.recording_consent_granted
+        )
+
+    def apply_consent_gate_message(self, msg: Any) -> bool:
+        """Strictly validates and applies an internal consent_gate message; fails closed on malformed inputs."""
+        if not isinstance(msg, dict):
+            self.disclosure_satisfied = False
+            self.recording_consent_granted = False
+            self.inbound_queue.clear()
+            return False
+        disc = msg.get("disclosure_satisfied")
+        cons = msg.get("recording_consent_granted")
+        if not isinstance(disc, bool) or not isinstance(cons, bool):
+            self.disclosure_satisfied = False
+            self.recording_consent_granted = False
+            self.inbound_queue.clear()
+            return False
+        self.disclosure_satisfied = disc
+        self.recording_consent_granted = cons
+        if not self.is_inbound_capture_permitted():
+            self.inbound_queue.clear()
+        return True
 
 
 class CarrierMediaEdge:
@@ -1123,6 +1209,12 @@ class CarrierMediaEdge:
         self._sessions_by_key: Dict[Tuple[str, str, str], ActiveEdgeHandle] = {}
         self._sessions_by_id: Dict[str, ActiveEdgeHandle] = {}
         self._lock = asyncio.Lock()
+        # EDGE-GAP-1 D4: last accepted outbound seq per edge session, kept
+        # across handle recreation within this edge process so replay
+        # protection survives a carrier-socket reconnect that recreates the
+        # handle object. (Durable cross-restart persistence would require a
+        # schema change — deferred decision.)
+        self._last_outbound_seq_by_session: Dict[str, int] = {}
 
     def get_active_handle(self, edge_session_id: str) -> Optional[ActiveEdgeHandle]:
         return self._sessions_by_id.get(edge_session_id)
@@ -1170,6 +1262,12 @@ class CarrierMediaEdge:
             for h in candidates:
                 h.revoked = True
                 h.revoked_reason = reason
+                # D.6.3 EDGE-CG-05: revocation must immediately drop queued
+                # inbound audio and close the consent gate, not merely flag
+                # the handle revoked while media remains buffered.
+                h.disclosure_satisfied = False
+                h.recording_consent_granted = False
+                h.inbound_queue.clear()
                 if h.handler is not None:
                     try:
                         h.handler.is_stopped = True
@@ -1216,6 +1314,7 @@ class CarrierMediaEdge:
                 tenant_id, clean_carrier, call_sid, edge_session_id=h.edge_session_id, reason=reason
             )
             closed_ids.append(h.edge_session_id)
+            self._last_outbound_seq_by_session.pop(h.edge_session_id, None)
 
         if edge_session_id and edge_session_id not in closed_ids:
             db_rec = self.repo.get_edge_session(tenant_id, clean_carrier, call_sid)
@@ -1591,7 +1690,7 @@ def create_carrier_edge_app(edge: CarrierMediaEdge) -> FastAPI:
                         return await gate.send_text(txt, operation="carrier_media")
 
                     def _enqueue_inbound(pcm_bytes: bytes) -> None:
-                        if handle is None or handle.revoked or not gate.is_active:
+                        if handle is None or not handle.is_inbound_capture_permitted():
                             return
                         if len(handle.inbound_queue) >= edge.max_queue_frames:
                             handle.dropped_inbound_frames += 1
@@ -1664,22 +1763,25 @@ def create_carrier_edge_app(edge: CarrierMediaEdge) -> FastAPI:
                     if handle.auth_state != CarrierAuthState.MEDIA_ADMITTED:
                         handle.auth_state = CarrierAuthState.MEDIA_ADMITTED
 
-                while handle.inbound_queue and handle.internal_ws is not None and not handle.revoked:
-                    pcm = handle.inbound_queue.popleft()
-                    handle.inbound_seq += 1
-                    frame_msg = json.dumps({
-                        "msg_type": "audio",
-                        "edge_session_id": handle.edge_session_id,
-                        "generation": handle.fencing_generation,
-                        "seq": handle.inbound_seq,
-                        "sample_rate": edge.sample_rate,
-                        "encoding": "pcm16",
-                        "payload_b64": base64.b64encode(pcm).decode("ascii"),
-                    })
-                    try:
-                        await handle.internal_ws.send_text(frame_msg)
-                    except Exception:
-                        break
+                async with handle.inbound_drain_lock:
+                    if not handle.is_inbound_capture_permitted():
+                        handle.inbound_queue.clear()
+                    while handle.inbound_queue and handle.internal_ws is not None and handle.is_inbound_capture_permitted():
+                        pcm = handle.inbound_queue.popleft()
+                        handle.inbound_seq += 1
+                        frame_msg = json.dumps({
+                            "msg_type": "audio",
+                            "edge_session_id": handle.edge_session_id,
+                            "generation": handle.fencing_generation,
+                            "seq": handle.inbound_seq,
+                            "sample_rate": edge.sample_rate,
+                            "encoding": "pcm16",
+                            "payload_b64": base64.b64encode(pcm).decode("ascii"),
+                        })
+                        try:
+                            await handle.internal_ws.send_text(frame_msg)
+                        except Exception:
+                            break
                 if res.get("event") == "stop":
                     if handle.internal_ws is not None:
                         try:
@@ -1710,6 +1812,10 @@ def create_carrier_edge_app(edge: CarrierMediaEdge) -> FastAPI:
         finally:
             if handle is not None:
                 handle.revoked = True
+                handle.disclosure_satisfied = False
+                handle.recording_consent_granted = False
+                handle.inbound_queue.clear()
+                edge._last_outbound_seq_by_session[handle.edge_session_id] = handle.outbound_last_seq
                 handle.closed_event.set()
                 await handle.egress_gate.revoke_and_drain(
                     close_fn=lambda: asyncio.sleep(0),
@@ -1806,7 +1912,16 @@ def create_carrier_edge_app(edge: CarrierMediaEdge) -> FastAPI:
             await websocket.close(code=1008, reason="CARRIER_SOCKET_NOT_AUTHENTICATED_OR_REVOKED")
             return
 
-        handle.internal_ws = websocket
+        async with edge._lock:
+            if handle.internal_ws is not None:
+                await websocket.close(code=1008, reason="DUPLICATE_INTERNAL_WORKER_SOCKET")
+                return
+            handle.internal_ws = websocket
+            # Restore monotonic seq floor from a prior handle for this same
+            # edge session (replay protection must not reset on reconnect).
+            _stored_seq = edge._last_outbound_seq_by_session.get(handle.edge_session_id, 0)
+            if _stored_seq > handle.outbound_last_seq:
+                handle.outbound_last_seq = _stored_seq
         await websocket.accept()
         edge.repo.record_edge_audit_event(
             claims.tenant_id, claims.carrier, claims.call_sid,
@@ -1814,22 +1929,28 @@ def create_carrier_edge_app(edge: CarrierMediaEdge) -> FastAPI:
             event_type="INTERNAL_WORKER_CONNECTED", detail=f"worker={claims.worker_id}",
         )
 
-        while handle.inbound_queue and not handle.revoked:
-            pcm = handle.inbound_queue.popleft()
-            handle.inbound_seq += 1
-            await websocket.send_text(json.dumps({
-                "msg_type": "audio",
-                "edge_session_id": handle.edge_session_id,
-                "generation": handle.fencing_generation,
-                "seq": handle.inbound_seq,
-                "sample_rate": edge.sample_rate,
-                "encoding": "pcm16",
-                "payload_b64": base64.b64encode(pcm).decode("ascii"),
-            }))
+        async with handle.inbound_drain_lock:
+            if not handle.is_inbound_capture_permitted():
+                handle.inbound_queue.clear()
+            while handle.inbound_queue and handle.is_inbound_capture_permitted():
+                pcm = handle.inbound_queue.popleft()
+                handle.inbound_seq += 1
+                await websocket.send_text(json.dumps({
+                    "msg_type": "audio",
+                    "edge_session_id": handle.edge_session_id,
+                    "generation": handle.fencing_generation,
+                    "seq": handle.inbound_seq,
+                    "sample_rate": edge.sample_rate,
+                    "encoding": "pcm16",
+                    "payload_b64": base64.b64encode(pcm).decode("ascii"),
+                }))
 
         try:
             while not handle.revoked and handle.egress_gate.is_active:
                 raw_txt = await websocket.receive_text()
+                if len(raw_txt) > MAX_EDGE_FRAME_BYTES * 2:
+                    await websocket.close(code=1009, reason="OVERSIZED_INTERNAL_FRAME")
+                    break
                 msg = json.loads(raw_txt)
                 msg_type = str(msg.get("msg_type") or "")
                 if msg_type not in ALLOWED_EDGE_MEDIA_TYPES:
@@ -1841,6 +1962,37 @@ def create_carrier_edge_app(edge: CarrierMediaEdge) -> FastAPI:
                 if int(msg.get("generation") or 0) != handle.fencing_generation:
                     await websocket.close(code=1008, reason="STALE_GENERATION_IN_FRAME")
                     break
+                # D.6.3 EDGE-CG-04: control frames must fit MAX_EDGE_FRAME_BYTES.
+                # Audio frames are bounded by the decoded-PCM check below;
+                # their base64 JSON form legitimately exceeds the raw PCM cap,
+                # so the transport-level MAX_EDGE_FRAME_BYTES * 2 check above
+                # remains the pre-parse bound for them.
+                if msg_type != "audio" and len(raw_txt) > MAX_EDGE_FRAME_BYTES:
+                    await websocket.close(code=1009, reason="OVERSIZED_INTERNAL_CONTROL_FRAME")
+                    break
+                # D.6.3 EDGE-CG-01: defense-in-depth frame binding. The
+                # authenticated channel already binds tenant/carrier/call/
+                # worker/generation via token claims validated at connect;
+                # reject any frame whose echoed binding fields disagree.
+                if msg.get("tenant_id") is not None and str(msg.get("tenant_id")) != handle.tenant_id:
+                    await websocket.close(code=1008, reason="TENANT_MISMATCH_IN_FRAME")
+                    break
+                if msg.get("carrier") is not None and str(msg.get("carrier")).lower() != handle.carrier:
+                    await websocket.close(code=1008, reason="CARRIER_MISMATCH_IN_FRAME")
+                    break
+                if msg.get("call_sid") is not None and str(msg.get("call_sid")) != handle.call_sid:
+                    await websocket.close(code=1008, reason="CALL_MISMATCH_IN_FRAME")
+                    break
+                if msg_type == "consent_gate":
+                    # Consent frames MUST echo full binding (review L-2);
+                    # channel auth alone is not sufficient for a grant.
+                    if (
+                        msg.get("tenant_id") is None or str(msg.get("tenant_id")) != handle.tenant_id
+                        or msg.get("carrier") is None or str(msg.get("carrier")).lower() != handle.carrier
+                        or msg.get("call_sid") is None or str(msg.get("call_sid")) != handle.call_sid
+                    ):
+                        await websocket.close(code=1008, reason="CONSENT_BINDING_REQUIRED_OR_MISMATCH")
+                        break
                 seq = int(msg.get("seq") or 0)
                 if seq <= handle.outbound_last_seq:
                     await websocket.close(code=1008, reason="REPLAYED_OR_OUT_OF_ORDER_SEQ")
@@ -1849,6 +2001,18 @@ def create_carrier_edge_app(edge: CarrierMediaEdge) -> FastAPI:
 
                 if msg_type == "ping":
                     await websocket.send_text(json.dumps({"msg_type": "pong", "seq": seq}))
+                    continue
+                if msg_type == "consent_gate":
+                    # Serialize gate application with carrier-side queue drains
+                    # (D.6.3 EDGE-CG-03): apply clears the inbound queue on
+                    # malformed/not-permitted state and must not interleave
+                    # with a drain that is mid-send.
+                    async with handle.inbound_drain_lock:
+                        applied = handle.apply_consent_gate_message(msg)
+                    if not applied:
+                        await websocket.close(code=1008, reason="INVALID_CONSENT_GATE_PAYLOAD")
+                        break
+                    await websocket.send_text(json.dumps({"msg_type": "ack", "seq": seq, "ok": True}))
                     continue
                 if msg_type == "clear":
                     await handle.handler.handle_barge_in()
@@ -1875,6 +2039,19 @@ def create_carrier_edge_app(edge: CarrierMediaEdge) -> FastAPI:
         finally:
             if handle.internal_ws is websocket:
                 handle.internal_ws = None
+                handle.disclosure_satisfied = False
+                handle.recording_consent_granted = False
+                handle.inbound_queue.clear()
+                edge._last_outbound_seq_by_session[handle.edge_session_id] = handle.outbound_last_seq
+                # D.6.3 replay rule: handle.outbound_last_seq is deliberately
+                # NOT reset here. Sequence numbers stay monotonic for the
+                # lifetime of this handle across internal-socket reconnects;
+                # re-authentication opens a new channel but must not reopen
+                # replay. A recreated handle (new edge session/generation
+                # via takeover) starts at zero only because it is a new
+                # authenticated context — sequence continuity for such a
+                # recreation would require trusted durable state, which does
+                # not currently exist (documented limitation).
 
     return edge_app
 
