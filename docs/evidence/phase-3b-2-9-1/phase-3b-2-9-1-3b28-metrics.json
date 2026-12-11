@@ -1,0 +1,15 @@
+{
+  "concurrent_sessions": 10,
+  "total_audio_frames_benchmarked": 100,
+  "edge_transport_rtt_ms_p50": 2.706,
+  "edge_transport_rtt_ms_p95": 10.627,
+  "edge_transport_rtt_ms_max": 15.061,
+  "egress_revocation_ms_p50": 1.691,
+  "egress_revocation_ms_max": 1.901,
+  "full_7state_takeover_ms_p50": 160.462,
+  "full_7state_takeover_ms_max": 182.908,
+  "cpu_user_delta_sec": 0.1304,
+  "cpu_sys_delta_sec": 0.0343,
+  "max_rss_mb": 466.27,
+  "raw_ru_maxrss": 488914944
+}

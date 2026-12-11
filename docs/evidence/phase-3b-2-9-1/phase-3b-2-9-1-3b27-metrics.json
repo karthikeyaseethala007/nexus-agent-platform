@@ -1,0 +1,25 @@
+{
+  "room_name": "nexus-voice-tenant-sfu-decisive-CA_DECISIVE_48afd9",
+  "call_sid": "CA_DECISIVE_48afd9",
+  "worker_a_identity": "nx-tw-db92707d85612abf-g1",
+  "worker_b_identity": "nx-tw-d56b33f848449dac-g2",
+  "t_takeover_requested": 1795782598.290699,
+  "t_generation_incremented": 1795782598.299338,
+  "t_eviction_requested": 1795782598.3622668,
+  "t_eviction_acked": 1795782598.369518,
+  "t_participant_absent_observed": 1795782598.369513,
+  "t_replacement_admitted": 1795782598.3829498,
+  "t_first_replacement_audio_observed": 1795782598.425013,
+  "t_stale_worker_resumed": 1795782598.9851148,
+  "t_stale_pub_attempt": 1795782598.9919832,
+  "eviction_duration_ms": 7.246,
+  "stale_pub_outcomes": {
+    "late_audio_rejected": true,
+    "late_data_rejected": true,
+    "reconnect_blocked": true
+  },
+  "observed_audio_frames": {
+    "nx-tw-db92707d85612abf-g1": 110,
+    "nx-tw-d56b33f848449dac-g2": 47
+  }
+}
