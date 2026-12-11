@@ -1,0 +1,189 @@
+diff --git a/poc/voice-agent/src/core/session.py b/poc/voice-agent/src/core/session.py
+index 636a5d8..fd091eb 100644
+--- a/poc/voice-agent/src/core/session.py
++++ b/poc/voice-agent/src/core/session.py
+@@ -7,6 +7,7 @@ from __future__ import annotations
+ 
+ import asyncio
+ import collections
++import contextvars
+ import logging
+ import threading
+ import time
+@@ -20,6 +21,10 @@ from src.core.security import VoiceSecurityValidator
+ from src.speech.base import BaseSTT, BaseTTS, STTResult, TTSAudioChunk
+ 
+ logger = logging.getLogger("nexus.voice_session")
++_DISCLOSURE_SPEAK_AUTH: contextvars.ContextVar[bool] = contextvars.ContextVar(
++    "_nexus_disclosure_speak_auth",
++    default=False,
++)
+ 
+ 
+ class ConversationState(str, Enum):
+@@ -254,6 +259,7 @@ class VoiceSession:
+         if self._disclosure_played or self._disclosure_in_progress or self._terminated or not self.disclosure_message:
+             return
+         self._disclosure_in_progress = True
++        token = _DISCLOSURE_SPEAK_AUTH.set(True)
+         try:
+             await self.speak(self.disclosure_message)
+             if (
+@@ -264,6 +270,7 @@ class VoiceSession:
+                 raise RuntimeError("DISCLOSURE_INTERRUPTED_OR_FAILED")
+             self._disclosure_played = True
+         finally:
++            _DISCLOSURE_SPEAK_AUTH.reset(token)
+             self._disclosure_in_progress = False
+         self.emit_event(VoiceEventType.CONSENT_DISCLOSURE_PLAYED, {"message": self.disclosure_message})
+ 
+@@ -484,8 +491,7 @@ class VoiceSession:
+         Routes user turn through ModelManager (no hardcoded scripted PoC replies)
+         while enforcing recording consent revocation and graceful disconnects.
+         """
+-        self._last_speak_completed = False
+-        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or self._disclosure_in_progress):
++        if self._terminated or self._lease_fenced or not self.disclosure_satisfied:
+             return
+         if (
+             self._ownership_reserved
+@@ -704,7 +710,8 @@ class VoiceSession:
+     ) -> None:
+         """Synthesizes text into streaming audio chunks, with interruption and error handling."""
+         self._last_speak_completed = False
+-        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or self._disclosure_in_progress):
++        authorized_disclosure = self._disclosure_in_progress and _DISCLOSURE_SPEAK_AUTH.get()
++        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or authorized_disclosure):
+             return
+         if (
+             self._ownership_reserved
+@@ -847,8 +854,7 @@ class VoiceSession:
+ 
+     async def _maybe_checkpoint_stt_usage(self, *, force: bool = False) -> None:
+         """Persists a bounded incremental STT usage checkpoint under fencing and ownership checks."""
+-        self._last_speak_completed = False
+-        if self._terminated or self._lease_fenced or not (self.disclosure_satisfied or self._disclosure_in_progress):
++        if self._terminated or self._lease_fenced or not self.disclosure_satisfied:
+             return
+         usage_fn = getattr(self.stt, "usage_snapshot", None)
+         if not callable(usage_fn):
+diff --git a/poc/voice-agent/src/telephony/media_runtime.py b/poc/voice-agent/src/telephony/media_runtime.py
+index b290783..fa26cb4 100644
+--- a/poc/voice-agent/src/telephony/media_runtime.py
++++ b/poc/voice-agent/src/telephony/media_runtime.py
+@@ -35,6 +35,9 @@ from src.telephony.twilio_stream_handler import TwilioMediaStreamHandler
+ logger = logging.getLogger("nexus.telephony.media_runtime")
+ 
+ 
++DEFAULT_PHONE_DISCLOSURE_MESSAGE = "This call is conducted by artificial intelligence and may be recorded."
++
++
+ class CarrierMediaSessionRunner:
+     """
+     Per-call bidirectional media orchestrator isolating one carrier call to one
+@@ -78,6 +81,8 @@ class CarrierMediaSessionRunner:
+         cleanup_timeout_sec: float = 2.0,
+         egress_send_timeout_sec: Optional[float] = 2.0,
+         egress_drain_timeout_sec: Optional[float] = None,
++        disclosure_message: Optional[str] = None,
++        recording_consent_granted: bool = False,
+     ):
+         env_strict = is_strict_environment()
+         if strict_mode is False and env_strict:
+@@ -249,6 +254,16 @@ class CarrierMediaSessionRunner:
+             effective_stt = stt or MockSTT()
+             effective_tts = tts or MockTTS()
+ 
++        resolved_disclosure = (
++            DEFAULT_PHONE_DISCLOSURE_MESSAGE
++            if disclosure_message is None
++            else str(disclosure_message)
++        ).strip()
++        if not resolved_disclosure:
++            raise ConfigurationError(
++                "Non-empty recording disclosure_message is required for carrier phone sessions."
++            )
++
+         self.agent = LiveKitVoiceAgent(
+             room_name=self.livekit_room_name,
+             participant_identity=self.participant_identity,
+@@ -257,7 +272,7 @@ class CarrierMediaSessionRunner:
+             stt=effective_stt,
+             tts=effective_tts,
+             system_prompt=system_prompt or "You are a helpful voice assistant.",
+-            disclosure_message="",
++            disclosure_message=resolved_disclosure,
+             sample_rate=self.target_sample_rate,
+             on_event=self._record_event,
+             model_manager=model_manager,
+@@ -273,6 +288,9 @@ class CarrierMediaSessionRunner:
+             publication_timeout_sec=egress_send_timeout_sec,
+             publication_drain_timeout_sec=self.egress_drain_timeout_sec,
+         )
++        self.agent.session._disclosure_required_before_capture = True
++        self.agent.session.recording_consent_state = "GRANTED" if recording_consent_granted else "PENDING"
++        self.agent.session.recording_suppressed = not bool(recording_consent_granted)
+ 
+         if self.carrier == "twilio":
+             self.handler: Any = TwilioMediaStreamHandler(
+@@ -370,9 +388,19 @@ class CarrierMediaSessionRunner:
+                 if self.bridge is not None:
+                     self.bridge._outbound_queue.clear()
+ 
++    def _inbound_capture_permitted(self) -> bool:
++        sess = self.agent.session
++        return (
++            bool(sess.disclosure_satisfied)
++            and sess.recording_consent_state == "GRANTED"
++            and not bool(sess.recording_suppressed)
++        )
++
+     def _on_inbound_pcm16(self, pcm16_bytes: bytes) -> None:
+         if not pcm16_bytes:
+             return
++        if not self._inbound_capture_permitted():
++            return
+         with self._state_lock:
+             if not self._accepts_media_locked():
+                 return
+@@ -437,21 +465,24 @@ class CarrierMediaSessionRunner:
+             self._initialized_webrtc = True
+             self.agent.is_connected = True
+ 
+-            await self.agent.session.start()
++            await self.agent.session.start(defer_disclosure=True)
+             self._session_started = True
+ 
+             if self.livekit_room_url and self.livekit_room_token:
+                 await self.agent.connect_livekit_room(self.livekit_room_url, self.livekit_room_token)
+                 self._room_connected = True
+ 
+-            tasks = [
+-                asyncio.create_task(self._inbound_pump_loop(), name=f"media-in-{self.call_sid}"),
+-                asyncio.create_task(self._outbound_pump_loop(), name=f"media-out-{self.call_sid}"),
+-            ]
++            outbound_task = asyncio.create_task(self._outbound_pump_loop(), name=f"media-out-{self.call_sid}")
++            self._tasks = [outbound_task]
+             if self._reservation_renewer is not None:
+-                tasks.append(asyncio.create_task(self._heartbeat_loop(), name=f"media-hb-{self.call_sid}"))
+-            self._tasks = tasks
++                self._tasks.append(asyncio.create_task(self._heartbeat_loop(), name=f"media-hb-{self.call_sid}"))
+             self._tasks_started = True
++
++            await self.agent.session.play_disclosure()
++            if not self.agent.session.disclosure_satisfied:
++                raise RuntimeError("DISCLOSURE_NOT_SATISFIED")
++
++            self._tasks.append(asyncio.create_task(self._inbound_pump_loop(), name=f"media-in-{self.call_sid}"))
+         except BaseException:
+             await self.close(shielded=True, reason="STARTUP_FAILED")
+             raise
+@@ -555,6 +586,8 @@ class CarrierMediaSessionRunner:
+                 with self._state_lock:
+                     if not self._accepts_media_locked():
+                         break
++                if not self._inbound_capture_permitted():
++                    continue
+                 await self.agent.on_track_subscribed(pcm)
+                 with self._state_lock:
+                     if self._accepts_media_locked():
